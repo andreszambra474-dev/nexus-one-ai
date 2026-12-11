@@ -1,40 +1,23 @@
-# Hitos (actualizado en v0.11.0)
+# Próximos hitos de Nexa One AI
 
-Ya implementados en esta rama: asistente conversacional con degradación local, Functions de chat e imágenes, verificación Firebase Admin, welcome-image única con transacción, editor de imágenes y ruteo `/api/*`. Todavía requieren tus credenciales y pruebas en vivo.
+## Migración a Cloudflare
 
-## Plan original
+- [x] Crear configuración Wrangler y entrada Worker.
+- [x] Migrar chat, herramientas y diagnóstico.
+- [x] Migrar generación/edición de imágenes.
+- [x] Verificar Firebase ID tokens y cuentas deshabilitadas/revocadas.
+- [x] Adaptar reservas, finalización y reembolso de créditos mediante Firestore REST con precondiciones.
+- [x] Retirar archivos de backend del hosting anterior.
+- [ ] Ejecutar CI sobre el último commit y corregir cualquier fallo.
+- [ ] Configurar secretos y variables en Cloudflare.
+- [ ] Ejecutar pruebas de humo con Firebase y Gemini reales.
+- [ ] Desplegar y validar dominio, autenticación, chat, imágenes y créditos.
 
-## 1. Proyecto y acceso
+## Producto
 
-- Crear el repositorio privado `nexaone-ai` en la cuenta de GitHub del propietario.
-- Importar esta base y conservar el historial de cambios.
-- Verificar dominios autorizados de Firebase y probar registro, Google, cierre de sesión, recuperación y enlace por correo con una cuenta de pruebas autorizada.
-- Mantener la conexión a servicios externos separada de las funciones locales.
-
-## 2. IA real y costos
-
-- Validar App Check y una solicitud de texto a Gemini con la configuración y cuota del propietario.
-- Incorporar una capa de servidor que compruebe usuario, plan, cuota e idempotencia antes de cada operación comercial.
-- Medir costos reales antes de fijar los créditos incluidos en cada plan.
-- Limitar solicitudes concurrentes, longitud de entrada y tamaño de salida.
-
-## 3. Proyectos del usuario
-
-- Guardar proyectos por UID en un servicio persistente con reglas de acceso.
-- Migración explícita de proyectos locales y respaldo antes de trasladarlos.
-- Resolver sincronización y conflictos sin borrar la versión del usuario.
-
-## 4. Imágenes y suscripciones
-
-- Confirmar un proveedor de imágenes y sus costos.
-- Conceder una única imagen de bienvenida por cuenta verificada con control persistente de servidor.
-- Implementar PayPal y comprobar suscripciones mediante eventos verificados en servidor.
-- Aplicar precios acordados de US$2,99, US$5,99 y US$11,99 mensuales.
-- Probar cancelaciones, pagos fallidos, renovaciones, reintentos y devolución de créditos ante fallos.
-
-## 5. Experiencia móvil e internacional
-
-- Completar interfaz en español, inglés y portugués.
-- Diseñar caché offline con versionado antes de añadir un service worker.
-- Probar en Android real, navegadores móviles, accesibilidad y tamaños pequeños.
-- Publicar solo después de validar cuentas, costos, datos y las funciones anunciadas.
+- [ ] Implementar PayPal y validar webhooks en servidor.
+- [ ] Sincronizar proyectos por UID con reglas de acceso y migración explícita desde almacenamiento local.
+- [ ] Completar interfaz en inglés y portugués.
+- [ ] Probar Android real, navegadores móviles y accesibilidad.
+- [ ] Añadir rate limiting global (Cloudflare Rate Limiting o Durable Objects).
+- [ ] Evaluar almacenamiento de imágenes en R2/Storage en lugar de respuestas base64.
