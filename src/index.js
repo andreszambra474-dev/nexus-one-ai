@@ -13,7 +13,7 @@ import {
   localChatReply,
   localToolReply,
   normalizeMessages,
-} from "../netlify/lib/ai-core.mjs";
+} from "./ai-core.mjs";
 import { verifyFirebaseToken, reserveImageJob, completeImageJob, refundImageJob } from "./firebase-rest.js";
 
 const JSON_HEADERS = {
