@@ -135,12 +135,16 @@ function handleHealth(env) {
     : { level: "error", code: "GEMINI_API_KEY_MISSING", message: "Falta el secreto GEMINI_API_KEY del Worker." });
   checks.push(firebase.present && firebase.hasPrivateKey && firebase.projectMatch
     ? { level: "ok", code: "FIREBASE_SERVICE_ACCOUNT_PRESENT", message: "Cuenta de servicio Firebase presente y proyecto coincidente." }
-    : { level: "info", code: "FIREBASE_IMAGE_MIGRATION_PENDING", message: "La integración segura de Firebase/Firestore para imágenes aún no está migrada a Workers." });
+    : { level: "error", code: "FIREBASE_SERVICE_ACCOUNT_MISSING_OR_INVALID", message: "Configura FIREBASE_SERVICE_ACCOUNT_JSON y FIREBASE_PROJECT_ID como variables del Worker." });
+  checks.push(env.FIREBASE_WEB_API_KEY
+    ? { level: "ok", code: "FIREBASE_WEB_API_KEY_PRESENT", message: "Identity Toolkit disponible para validar cuentas deshabilitadas y tokens revocados." }
+    : { level: "error", code: "FIREBASE_WEB_API_KEY_MISSING", message: "Configura FIREBASE_WEB_API_KEY para verificar el estado de las cuentas Firebase." });
   checks.push({ level: "info", code: "MODELS", message: `Texto: ${env.GEMINI_TEXT_MODEL || DEFAULT_TEXT_MODEL} · Imagen: ${env.GEMINI_IMAGE_MODEL || DEFAULT_IMAGE_MODEL}` });
   return reply({
     ok: checks.every(item => item.level !== "error"),
     environment: "cloudflare-workers",
     projectIdConfigured: Boolean(projectId),
+    firebaseAuthLookupConfigured: Boolean(env.FIREBASE_WEB_API_KEY),
     geminiKey: { present: Boolean(key), plausible: Boolean(key && /^AIza[\w-]{30,}$/.test(key)) },
     firebaseAdmin: firebase,
     models: {
