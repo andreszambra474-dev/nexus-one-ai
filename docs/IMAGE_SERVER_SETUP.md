@@ -1,74 +1,50 @@
-# Servidor de IA: chat, imágenes y bienvenida única
+# Cloudflare Worker: Gemini, Firebase y Firestore
 
-El navegador **nunca** contiene claves privadas. Todas las operaciones de IA pasan por dos Netlify Functions que también están disponibles en el servidor de desarrollo local:
+El navegador no contiene claves privadas. Las rutas `/api/chat`, `/api/generate-image` y `/api/health` se ejecutan en `src/index.js`.
 
-- `POST /api/chat` → `netlify/functions/chat.mjs` (chat y las 24 herramientas)
-- `POST /api/generate-image` → `netlify/functions/generate-image.mjs`
-- `GET /api/health` → `netlify/functions/health.mjs` (diagnóstico sin secretos)
+## Configuración en Cloudflare
 
-`netlify.toml` crea esas rutas. `scripts/dev-server.mjs` las sirve con el mismo código, activando solo en local el flag `NEXAONE_LOCAL_API=1`.
+En Workers & Pages → tu Worker → Settings → Variables and Secrets, configura:
 
-## Variables de servidor
+| Nombre | Tipo | Obligatorio | Uso |
+| --- | --- | --- | --- |
+| `GEMINI_API_KEY` | Secret | Sí | Clave de Gemini para chat e imágenes. |
+| `FIREBASE_SERVICE_ACCOUNT_JSON` | Secret | Sí para imágenes | JSON completo de la cuenta de servicio Firebase, en una sola variable. |
+| `FIREBASE_WEB_API_KEY` | Variable | Sí para imágenes | API key web pública de Firebase; permite consultar el estado de la cuenta y rechazar usuarios deshabilitados o tokens revocados. |
+| `FIREBASE_PROJECT_ID` | Variable | Sí para imágenes | ID del proyecto Firebase; debe coincidir con `project_id` de la cuenta de servicio. |
+| `GEMINI_TEXT_MODEL` | Variable | No | Por defecto `gemini-3.8-flash`. |
+| `GEMINI_IMAGE_MODEL` | Variable | No | Por defecto `gemini-nano-banana-2.1`. |
+| `GEMINI_MAX_OUTPUT_TOKENS` | Variable | No | Máximo de salida del chat; por defecto 2200. |
 
-Copia `.env.example` a la configuración de Netlify (Site configuration → Environment variables). No subas un archivo `.env` con valores reales.
+No copies el contenido de la cuenta de servicio a GitHub ni a `.env.example`. Añade los secretos en el panel de Cloudflare o con `npx wrangler secret put GEMINI_API_KEY` y `npx wrangler secret put FIREBASE_SERVICE_ACCOUNT_JSON`. La clave web se puede leer desde la configuración pública existente de Firebase, pero debe limitarse en Google Cloud a las APIs necesarias.
 
-| Variable | Uso |
-| --- | --- |
-| `GEMINI_API_KEY` | Habilita respuestas generadas y generación/edición de imágenes. Sin ella, el chat responde en modo local. |
-| `GEMINI_TEXT_MODEL` | Opcional. Por defecto `gemini-3.8-flash`. |
-| `GEMINI_IMAGE_MODEL` | Opcional. Por defecto `gemini-nano-banana-2.1`. |
-| `GEMINI_MAX_OUTPUT_TOKENS` | Opcional, por defecto 1400. |
-| `FIREBASE_PROJECT_ID` | Debe coincidir con `project_id` de la cuenta de servicio. |
-| `FIREBASE_SERVICE_ACCOUNT_JSON` | JSON de la cuenta de servicio, entregado como una sola variable secreta. |
+## Autenticación y autorización
 
-Sin `FIREBASE_SERVICE_ACCOUNT_JSON`, el endpoint de imágenes devuelve `IMAGE_SERVICE_NOT_CONFIGURED` y la app muestra una vista previa local claramente etiquetada. El chat sigue funcionando.
+El Worker verifica la firma RS256 del ID token Firebase mediante las claves públicas de Secure Token, y valida proyecto, emisor, audiencia, expiración y tiempo de autenticación. Después consulta Identity Toolkit para rechazar cuentas deshabilitadas y tokens revocados. Si falta `FIREBASE_WEB_API_KEY`, la generación de imágenes se bloquea.
 
-## Health check
+- Imagen normal y edición: requieren token válido y correo verificado.
+- Imagen de bienvenida: además requiere proveedor Google y correo verificado.
+- La clave privada de la cuenta de servicio se utiliza solo en el Worker para obtener un token OAuth de Google.
 
-`GET /api/health` devuelve:
+## Créditos y Firestore
 
-- `geminiKey.present` y `geminiKey.plausible` (sin mostrar la clave).
-- `firebaseAdmin.present`, `projectMatch` y `hasPrivateKey`.
-- Modelos de texto e imagen configurados.
-- Una lista `checks` con `level`, `code` y un mensaje accionable.
+Las operaciones usan Firestore REST. La reserva y creación del trabajo se ejecutan en un único commit con precondiciones `updateTime` / `exists:false`, para evitar descontar dos veces el mismo saldo ante solicitudes simultáneas. Si Gemini falla, el Worker intenta devolver el crédito y marca el trabajo como reembolsado. Los fallos de reembolso se registran para reconciliación.
 
-En la app: Perfil → Motor de IA → **Diagnosticar servidor**. Si aparece `GEMINI_API_KEY_FORMAT`, casi seguro pegaste la API key en el campo de App Check o usaste un nombre de variable distinto. Si aparece `FIREBASE_PROJECT_MISMATCH`, revisa `FIREBASE_PROJECT_ID` contra el `project_id` de la cuenta de servicio.
+Colecciones:
 
-## Generación de las 24 herramientas
+- `users/{uid}`: plan, saldo de imágenes y estado de bienvenida.
+- `generationJobs/{jobId}`: UID, tipo, estado y fechas.
 
-Cada herramienta envía `{ messages, tool: { id, fields, currency } }` a `/api/chat`. El servidor valida el ID contra el catálogo, construye un prompt experto específico con los campos aportados y usa `GEMINI_API_KEY`. Si no hay clave o Gemini falla, devuelve la plantilla local con `mode: "local"` y el motivo. Ninguna herramienta depende ya de App Check.
+Las reglas de Firestore deben negar escrituras directas del cliente en ambas colecciones. No concedas acceso público a los documentos.
 
-## Comportamiento del chat
+## Diagnóstico
 
-- System prompt positiona al modelo como experto de NexaOne AI y prohíbe inventar datos.
-- Acepta hasta 24 mensajes y 24 000 caracteres de contexto; cada mensaje se limita a 6000.
-- Límite en memoria: 200 solicitudes/hora para sesiones verificadas y 60 para invitados. Solo se aplica cuando hay `GEMINI_API_KEY`; las respuestas locales no consumen cuota.
-- Si Gemini falla o no hay cuota, devuelve una respuesta local útil con aviso `degraded: true`. Por eso el asistente está siempre disponible.
-- El historial se guarda en este navegador; las imágenes no se guardan en localStorage por su tamaño.
+`GET /api/health` devuelve presencia/formato de la clave Gemini, configuración del proyecto y estado de la cuenta de servicio, sin devolver secretos. La verificación final de Firestore y Gemini exige probar el Worker con credenciales reales.
 
-## Imágenes
+## Límites y pruebas pendientes
 
-`purpose` controla la operación:
-
-| Valor | Requisito | Costo |
-| --- | --- | --- |
-| `welcome` | Token de Firebase con `email_verified` y proveedor `google.com`. | Una sola vez por UID, marcada en `users/{uid}.welcomeImage`. |
-| `image` | Token verificado con correo confirmado. | 1 crédito de imagen. |
-| `edit` | Igual que `image`, más una imagen PNG/JPEG/WebP menor a 6 MB. | 1 crédito de imagen. |
-
-La reserva y el marcador de bienvenida se hacen en una transacción de Firestore, antes de llamar a Gemini. Si el proveedor falla, la transacción devuelve el crédito o libera el marcador y marca el trabajo como `refunded`.
-
-Colecciones del servidor:
-
-- `users/{uid}`: `plan`, `freeImageUsed`, `imageCredits`, `welcomeImage`, `updatedAt`.
-- `generationJobs/{jobId}`: `uid`, `kind`, `status`, `usedFreeWelcome`, timestamps.
-
-Las reglas de seguridad de Firestore deben impedir que el cliente escriba en esas colecciones. Los créditos y el plan solo los cambia el servidor.
-
-## Límites que siguen siendo responsabilidad del despliegue
-
-- Las reglas de Firestore y la verificación de pagos no se implementan en el frontend.
-- El límite por IP es en memoria y se reinicia con cada instancia; usa App Check/WAF para producción.
-- Los datos devueltos en base64 pueden ser grandes; para tráfico alto conviene almacenar la imagen en Storage y devolver una URL firmada.
-- Una cuenta verificada no demuestra que haya una sola persona: se necesitan señales adicionales contra abuso.
-- Confirma el precio y la disponibilidad reales del modelo de imagen en tu proyecto de Google antes de publicar planes de pago.
+- El rate limit del chat vive en memoria de cada isolate y no es una cuota global duradera. Para producción con tráfico, añade Cloudflare Rate Limiting o Durable Objects.
+- La reserva de créditos usa commits condicionados, no una transacción Firestore interactiva; los conflictos se rechazan de forma segura y pueden requerir reintento.
+- Las imágenes se devuelven en base64; para alto volumen conviene usar Cloudflare R2 o Firebase Storage con URLs de acceso controlado.
+- No se han probado credenciales reales del propietario, cuotas Gemini, reglas Firestore ni reembolsos en producción.
+- No desplegar hasta configurar variables, ejecutar CI y realizar pruebas de humo.
