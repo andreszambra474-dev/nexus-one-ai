@@ -1,6 +1,10 @@
 import {
   DEFAULT_TEXT_MODEL,
   DEFAULT_IMAGE_MODEL,
+  buildImageRequest,
+  cleanText,
+  extractImage,
+  welcomePromptFor,
   buildChatRequest,
   buildToolPrompt,
   extractText,
@@ -10,6 +14,7 @@ import {
   localToolReply,
   normalizeMessages,
 } from "../netlify/lib/ai-core.mjs";
+import { verifyFirebaseToken, reserveImageJob, completeImageJob, refundImageJob } from "./firebase-rest.js";
 
 const JSON_HEADERS = {
   "content-type": "application/json; charset=utf-8",
@@ -147,6 +152,105 @@ function handleHealth(env) {
   });
 }
 
+
+const IMAGE_PLANS = Object.freeze({ free: 0, basic: 599, plus: 1299, pro: 1999, ultra_max: 2999 });
+
+async function callGeminiImage(prompt, image, env) {
+  const model = env.GEMINI_IMAGE_MODEL || DEFAULT_IMAGE_MODEL;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 55000);
+  try {
+    const response = await fetch(
+      "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent",
+      {
+        method: "POST",
+        signal: controller.signal,
+        headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+        body: JSON.stringify(buildImageRequest({ prompt, image })),
+      },
+    );
+    if (!response.ok) throw new Error("IMAGE_PROVIDER_ERROR_" + response.status);
+    const found = extractImage(await response.json());
+    if (!found) throw new Error("NO_IMAGE_RETURNED");
+    return found;
+  } finally { clearTimeout(timeout); }
+}
+
+async function handleImage(request, env) {
+  if (request.method !== "POST") return reply({ error: "Método no permitido." }, 405);
+  if (!env.GEMINI_API_KEY) return reply({
+    code: "IMAGE_SERVICE_NOT_CONFIGURED",
+    error: "La generación de imágenes requiere GEMINI_API_KEY como secreto del Worker.",
+  }, 503);
+  let body;
+  try { body = await request.json(); } catch { return reply({ error: "JSON no válido." }, 400); }
+
+  const purpose = ["welcome", "image", "edit"].includes(body.purpose) ? body.purpose : "image";
+  const token = (request.headers.get("authorization") || "").match(/^Bearer (.+)$/i)?.[1] || "";
+  let identity;
+  try { identity = await verifyFirebaseToken(token, env); }
+  catch (error) {
+    const message = String(error?.message || "");
+    const status = message === "AUTH_REQUIRED" ? 401 : 401;
+    return reply({ error: status === 401 ? "No se pudo verificar tu sesión con Firebase. Inicia sesión nuevamente." : "Sesión no válida." }, status);
+  }
+  if (purpose === "welcome" && !identity.google) {
+    return reply({ code: "GOOGLE_VERIFIED_REQUIRED", error: "La imagen de bienvenida es exclusiva de cuentas verificadas que ingresaron con Google." }, 403);
+  }
+  if (purpose !== "welcome" && !identity.emailVerified) {
+    return reply({ error: "Verifica tu correo antes de generar o editar imágenes." }, 403);
+  }
+
+  const prompt = purpose === "welcome"
+    ? welcomePromptFor(body.name || identity.email || "")
+    : cleanText(body.prompt, 2000);
+  if (purpose !== "welcome" && prompt.length < 5) {
+    return reply({ error: "Describe la imagen con al menos 5 caracteres." }, 400);
+  }
+  let image = null;
+  if (purpose === "edit") {
+    const data = cleanText(body.image?.data, 8 * 1024 * 1024);
+    const mimeType = cleanText(body.image?.mimeType, 40);
+    if (!/^image\/(png|jpeg|webp|gif)$/.test(mimeType) || !/^[A-Za-z0-9+/=]+$/.test(data)) {
+      return reply({ error: "Adjunta una imagen PNG, JPEG, WebP o GIF válida." }, 400);
+    }
+    image = { data, mimeType };
+  }
+
+  const jobId = crypto.randomUUID();
+  let reservation;
+  try {
+    reservation = await reserveImageJob(env, identity, purpose, jobId, IMAGE_PLANS);
+    if (reservation.alreadyGenerated) {
+      return reply({ alreadyGenerated: true, message: "Esta cuenta ya recibió su imagen de bienvenida." });
+    }
+  } catch (error) {
+    const noCredits = error?.message === "NO_CREDITS";
+    console.error("IMAGE_RESERVE_FAILURE", String(error?.message || "").slice(0, 100));
+    return reply({
+      code: noCredits ? "NO_CREDITS" : "RESERVATION_FAILED",
+      error: noCredits ? "No tienes créditos de imagen disponibles." : "No se pudo reservar la generación. Inténtalo de nuevo.",
+    }, noCredits ? 402 : 503);
+  }
+
+  try {
+    const generated = await callGeminiImage(prompt, image, env);
+    await completeImageJob(env, reservation, purpose);
+    return reply({ jobId, purpose, mimeType: generated.mimeType, imageBase64: generated.data });
+  } catch (error) {
+    console.error("IMAGE_GENERATION_FAILURE", jobId, String(error?.message || "").slice(0, 100));
+    try { await refundImageJob(env, reservation); }
+    catch (refundError) {
+      console.error("REFUND_REQUIRES_RECONCILIATION", jobId, String(refundError?.message || "").slice(0, 100));
+    }
+    const status = /IMAGE_PROVIDER_ERROR_429|RESOURCE_EXHAUSTED/.test(String(error?.message || "")) ? 429 : 502;
+    return reply({
+      error: status === 429 ? "Cuota del proveedor agotada. Inténtalo más tarde." : "No se pudo generar la imagen; se intentó devolver el crédito.",
+      jobId,
+    }, status);
+  }
+}
+
 async function route(request, env) {
   const url = new URL(request.url);
   if (url.pathname === "/api/health") {
@@ -154,12 +258,7 @@ async function route(request, env) {
     return handleHealth(env);
   }
   if (url.pathname === "/api/chat") return handleChat(request, env);
-  if (url.pathname === "/api/generate-image") {
-    return reply({
-      code: "IMAGE_SERVICE_MIGRATION_PENDING",
-      error: "La generación de imágenes estará disponible cuando termine la migración segura de Firebase y Firestore.",
-    }, 503);
-  }
+  if (url.pathname === "/api/generate-image") return handleImage(request, env);
   return env.ASSETS.fetch(request);
 }
 
