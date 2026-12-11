@@ -25,7 +25,7 @@ async function initLegacy() {
   const key = (el('siteKeyInput')?.value || '').trim();
   if (!key) { say('El laboratorio heredado necesita una clave pública de App Check (6L…). No es obligatoria para generar.'); return false; }
   if (!/^6L[\w-]{15,}$/.test(key)) {
-    say('Esa parece una clave secreta o una API key. La clave pública de App Check empieza por 6L; una GEMINI_API_KEY va solo en Netlify.');
+    say('Esa parece una clave secreta o una API key. La clave pública de App Check empieza por 6L; una GEMINI_API_KEY va solo en Cloudflare Workers.');
     return false;
   }
   try {
@@ -79,7 +79,7 @@ async function serverGenerate(test = false) {
     if (test) {
       say(payload.mode === 'gemini'
         ? `Prueba correcta con Gemini: ${String(payload.text).slice(0, 100)}`
-        : 'Prueba correcta en modo local. Configura GEMINI_API_KEY en Netlify para activar Gemini.');
+        : 'Prueba correcta en modo local. Configura GEMINI_API_KEY en Cloudflare Workers para activar Gemini.');
       log(`motor=${payload.mode || 'local'} modelo=${payload.model || 'n/a'}`);
       return;
     }
@@ -95,7 +95,7 @@ async function serverGenerate(test = false) {
     } else if (payload.degraded) {
       say(`Gemini falló (${payload.errorCode || 'error'}). Se entregó una alternativa local: ${firstLine}`);
     } else {
-      say(`Modo local: configura GEMINI_API_KEY en Netlify para usar Gemini. ${firstLine}`);
+      say(`Modo local: configura GEMINI_API_KEY en Cloudflare Workers para usar Gemini. ${firstLine}`);
     }
     log(`motor=${payload.mode || 'local'} modelo=${payload.model || 'n/a'} código=${payload.errorCode || '-'} nota=${payload.note || '-'}`);
   } catch (error) {
