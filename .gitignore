@@ -6,7 +6,7 @@ node_modules/
 *.key
 *service-account*.json
 *serviceAccount*.json
-.netlify/
+
 .openai/
 .DS_Store
 coverage/
