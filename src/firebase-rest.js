@@ -38,7 +38,8 @@ async function verifyFirebaseToken(token, env) {
     Uint8Array.from(atob(parts[2].replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - parts[2].length % 4) % 4)), c => c.charCodeAt(0)),
     new TextEncoder().encode(`${parts[0]}.${parts[1]}`));
   if (!valid) throw new Error("INVALID_TOKEN_SIGNATURE");
-  if (env.FIREBASE_WEB_API_KEY) {
+  if (!env.FIREBASE_WEB_API_KEY) throw new Error("FIREBASE_AUTH_LOOKUP_NOT_CONFIGURED");
+  {
     const lookup = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(env.FIREBASE_WEB_API_KEY)}`, {
       method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ idToken: token }),
     });
