@@ -10,7 +10,7 @@ const b64url = value => btoa(String.fromCharCode(...new Uint8Array(value)))
 const decodePart = value => JSON.parse(atob(value.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - value.length % 4) % 4)));
 const pemBytes = pem => Uint8Array.from(atob(pem.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g, "")), c => c.charCodeAt(0));
 
-async function verifyFirebaseToken(token, env) {
+export async function verifyFirebaseToken(token, env) {
   if (!token || !env.FIREBASE_PROJECT_ID) throw new Error("AUTH_REQUIRED");
   const parts = token.split(".");
   if (parts.length !== 3) throw new Error("INVALID_TOKEN");
