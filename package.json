@@ -1,0 +1,20 @@
+{
+  "name": "nexaone-ai",
+  "version": "0.11.1",
+  "private": true,
+  "type": "module",
+  "description": "NexaOne AI Studio: 24 herramientas, asistente conversacional 24/7 y estudio de imágenes con Gemini.",
+  "scripts": {
+    "dev": "node scripts/dev-server.mjs",
+    "start": "node scripts/dev-server.mjs",
+    "check": "node scripts/check.mjs",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "license": "UNLICENSED",
+  "dependencies": {
+    "firebase-admin": "^13.0.0"
+  }
+}

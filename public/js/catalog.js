@@ -1,0 +1,27 @@
+// The 24 tools retained from v0.9.
+export const tools = [
+['video','🎬','Guion de video','Contenido','Guion con escenas, voz y duración',[['topic','Tema'],['tone','Tono','select','educativo|humor|dramático|inspirador|comercial'],['duration','Duración (segundos)','number'],['audience','Audiencia']]],
+['titles','✨','Títulos y hashtags','Contenido','Variaciones listas para editar',[['topic','Tema'],['audience','Audiencia']]],
+['hooks','⚡','Ganchos virales','Contenido','10 aperturas para videos',[['topic','Tema'],['tone','Tono']]],
+['prompts','🎥','Prompts para video IA','Contenido','Escenas con movimiento y voz',[['topic','Escena o historia'],['tone','Estilo visual'],['lang','Idioma del prompt','select','Español|English|Français|Português|Deutsch|Italiano'],['dialogue','Diálogo exacto (opcional)'],['duration','Duración en segundos','number']]],
+['calendar','📅','Calendario editorial','Contenido','Plan de publicaciones',[['topic','Nicho'],['duration','Días','number']]],
+['cv','📄','Currículum','Empleo','Estructura profesional editable',[['name','Nombre'],['topic','Experiencia'],['audience','Habilidades']]],
+['letter','💼','Carta de presentación','Empleo','Carta para una vacante',[['name','Nombre'],['topic','Puesto'],['audience','Empresa']]],
+['interview','🎤','Entrevista laboral','Empleo','Preguntas para practicar',[['topic','Puesto'],['audience','Sector']]],
+['budget','💰','Presupuesto mensual','Finanzas','Cálculos reales',[['income','Ingresos','number'],['expense','Gastos','number'],['savings','Meta de ahorro','number']]],
+['pricing','🧮','Calculadora de precio','Finanzas','Margen y ganancia',[['income','Costo unitario','number'],['expense','Precio de venta','number'],['savings','Unidades','number']]],
+['tasks','✅','Organizador','Productividad','Checklist y prioridades',[['topic','Objetivo'],['audience','Tareas separadas por comas']]],
+['goals','🎯','Plan de objetivos','Productividad','Acciones y revisiones',[['topic','Meta'],['duration','Días','number']]],
+['study','🎓','Plan de estudio','Educación','Agenda por días',[['topic','Materia'],['duration','Días','number']]],
+['quiz','🧠','Preguntas de repaso','Educación','Plantilla de autoevaluación',[['topic','Tema']]],
+['ad','📢','Anuncio comercial','Negocios','Copys para campañas',[['topic','Producto'],['audience','Cliente ideal'],['tone','Beneficio principal']]],
+['product','🛍️','Ficha de producto','Negocios','Descripción y beneficios',[['topic','Producto'],['audience','Beneficios']]],
+['quote','🧾','Cotización','Negocios','Propuesta de precio editable',[['name','Cliente'],['topic','Servicio'],['income','Precio','number']]],
+['ideas','💡','Ideas de negocio','Negocios','Propuestas para validar',[['topic','Habilidades'],['audience','Clientes objetivo']]],
+['audit','📊','Auditor de contenido','Contenido','Evalúa un guion o publicación pegada, sin inventar métricas',[['topic','Texto de publicación o guion'],['audience','Plataforma y audiencia'],['tone','Objetivo de la publicación']]],
+['socialplan','📈','Estrategia de redes','Contenido','Plan de crecimiento basado en datos aportados',[['topic','Nicho y cuenta'],['audience','Plataformas y audiencia'],['tone','Resultados o métricas conocidas']]],
+['imageprompt','🖼️','Diseñador de imágenes IA','Contenido','Diseña prompts para imágenes; la generación y edición real requieren backend y suscripción',[['topic','Qué debe mostrar la imagen'],['tone','Estilo y colores'],['audience','Uso y formato']]],
+['businessplan','🏢','Plan de negocio','Negocios','Modelo de negocio, mercado, riesgos y validación',[['topic','Idea de negocio'],['audience','Cliente ideal y país'],['tone','Presupuesto y recursos']]],
+['emailpro','✉️','Correos profesionales','Empleo','Correos de trabajo, solicitudes y seguimiento',[['topic','Motivo del correo'],['audience','Destinatario'],['tone','Tono y datos importantes']]],
+['summary','📚','Resumen y explicación','Educación','Resume texto aportado y crea preguntas útiles',[['topic','Texto a resumir'],['audience','Nivel del lector'],['tone','Extensión deseada']]]
+];

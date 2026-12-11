@@ -1,0 +1,316 @@
+import { localChatReply } from './chat-local.js';
+import { requestImage, parseDataUrl, dataUrlFromImage, demoWelcomeImage } from './image-service.js';
+import { safeError } from './storage.js';
+
+const $ = id => document.getElementById(id);
+const HISTORY_KEY = 'nexaone-chat-v2';
+const REAL_KEY = uid => `nexaone-welcome-real-${uid}`;
+const DEMO_KEY = uid => `nexaone-welcome-demo-${uid}`;
+const QUICK = [
+  'Guion de 30 segundos sobre energía solar',
+  'Prompt de video con diálogo exacto',
+  'Prompt corto para una imagen azul y dorada',
+  'Investiga fuentes sobre turismo en Ecuador',
+  'Redacta un correo profesional',
+];
+
+let history = [];
+let auth = null;
+let busy = false;
+let pendingImage = null;
+let mode = 'local';
+const welcomeInFlight = new Set();
+
+function load() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
+    history = Array.isArray(saved) ? saved.slice(-60) : [];
+  } catch { history = []; }
+}
+function save() {
+  // Images stay in memory only: a 6 MB data URL would exhaust localStorage.
+  const compact = history.slice(-60).map(({ image, ...rest }) => rest);
+  try { localStorage.setItem(HISTORY_KEY, JSON.stringify(compact)); } catch { /* storage full: chat still works in memory */ }
+}
+function push(role, text, meta = {}) {
+  history.push({ role, text: String(text || '').slice(0, 12000), ...meta, at: Date.now() });
+  history = history.slice(-60);
+  save();
+  render();
+}
+function render() {
+  const log = $('chatLog');
+  if (!log) return;
+  log.textContent = '';
+  if (!history.length) {
+    const empty = document.createElement('p');
+    empty.className = 'chat-empty';
+    empty.textContent = 'Hola, soy NexaOne AI. Pregúntame por guiones, prompts, textos o investigaciones. Estoy disponible 24/7.';
+    log.append(empty);
+  }
+  for (const item of history) {
+    const wrap = document.createElement('div');
+    wrap.className = `chat-msg ${item.role === 'user' ? 'user' : 'assistant'}`;
+    const bubble = document.createElement('div');
+    bubble.className = 'chat-bubble';
+    const text = document.createElement('div');
+    text.className = 'chat-text';
+    text.textContent = item.text;
+    bubble.append(text);
+    if (item.image) {
+      const img = document.createElement('img');
+      img.className = 'chat-image';
+      img.src = item.image;
+      img.alt = item.imageAlt || 'Imagen compartida en el chat';
+      bubble.append(img);
+    }
+    if (item.role === 'assistant' && item.text) {
+      const actions = document.createElement('div');
+      actions.className = 'chat-actions';
+      const copy = document.createElement('button');
+      copy.type = 'button';
+      copy.textContent = 'Copiar';
+      copy.onclick = async () => {
+        try { await navigator.clipboard.writeText(item.text); copy.textContent = 'Copiado'; }
+        catch { copy.textContent = 'Selecciona el texto'; }
+        setTimeout(() => { copy.textContent = 'Copiar'; }, 1800);
+      };
+      const use = document.createElement('button');
+      use.type = 'button';
+      use.textContent = 'Usar en editor';
+      use.onclick = () => {
+        const toolId = window.nexaAIContext?.()?.tool?.[0] || 'video';
+        window.openTool?.(toolId);
+        const result = $('result');
+        if (result) {
+          result.value = item.text;
+          result.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+        window.go?.('studio');
+        $('chatPanel').hidden = true;
+      };
+      actions.append(copy, use);
+      bubble.append(actions);
+    }
+    wrap.append(bubble);
+    log.append(wrap);
+  }
+  log.scrollTop = log.scrollHeight;
+}
+function setStatus(text, error = false) {
+  const el = $('chatStatus');
+  if (!el) return;
+  el.textContent = text;
+  el.classList.toggle('error', error);
+}
+function setMode(next) {
+  mode = next;
+  const el = $('chatMode');
+  if (el) el.textContent = next === 'gemini' ? 'Gemini activo' : 'Asistente local · 24/7';
+}
+async function getToken() {
+  try { return await (auth?.getToken?.() || window.nexaOneAuth?.getToken?.() || (async () => '')()); }
+  catch { return ''; }
+}
+function contextMessages() {
+  return history.slice(-12).map(m => ({ role: m.role === 'user' ? 'user' : 'assistant', content: m.text }));
+}
+async function send() {
+  if (busy) return;
+  const input = $('chatInput');
+  const text = String(input?.value || '').trim();
+  const imageData = pendingImage;
+  if (!text && !imageData) return;
+  input.value = '';
+  pendingImage = null;
+  const chip = $('chatAttachmentChip');
+  if (chip) chip.hidden = true;
+  push('user', text || '[Imagen adjunta]', imageData ? { image: imageData, imageAlt: 'Imagen enviada por ti' } : {});
+  busy = true;
+  if ($('chatSend')) $('chatSend').disabled = true;
+  setStatus(imageData ? 'Editando imagen…' : 'Pensando…');
+  try {
+    if (imageData) {
+      const parsed = parseDataUrl(imageData);
+      if (!parsed) throw new Error('No se pudo leer la imagen adjunta.');
+      const payload = await requestImage({
+        prompt: text || 'Mejora esta imagen conservando al sujeto y su identidad.',
+        purpose: 'edit',
+        image: parsed,
+        token: await getToken(),
+      });
+      const url = dataUrlFromImage(payload);
+      if (url) push('assistant', 'Imagen editada con Gemini. Descárgala desde la sección Imágenes si deseas conservarla.', { image: url, imageAlt: 'Imagen editada' });
+      else push('assistant', payload.message || 'El editor de imágenes respondió sin archivo. Intenta con otra descripción.');
+      setStatus('Listo.');
+    } else {
+      let response;
+      let payload = {};
+      try {
+        response = await fetch('/api/chat', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', authorization: `Bearer ${await getToken()}` },
+          body: JSON.stringify({ messages: contextMessages() }),
+        });
+        try { payload = await response.json(); } catch { /* handled below */ }
+      } catch {
+        push('assistant', `${localChatReply(contextMessages())}\n\nNota: el servidor de desarrollo no respondió; esta respuesta es local.`);
+        setMode('local');
+        setStatus('Respuesta local.');
+        return;
+      }
+      if (!response.ok) {
+        push('assistant', `Modo local: ${payload.error || 'No se pudo consultar Gemini.'}\n\n${localChatReply(contextMessages())}`);
+        setMode('local');
+        setStatus('Respuesta local.');
+        return;
+      }
+      setMode(payload.mode || 'local');
+      push('assistant', payload.text || 'No obtuve una respuesta. Inténtalo de nuevo.');
+      setStatus(payload.mode === 'gemini' ? 'Respuesta generada con Gemini.' : 'Respuesta local.');
+    }
+  } catch (error) {
+    const message = safeError(error.message || error);
+    if (/configuraci|GEMINI_API_KEY/i.test(message)) {
+      push('assistant', 'El editor de imágenes real aún no está configurado en el servidor. Mientras tanto puedo ayudarte con prompts y guiones: ' +
+        localChatReply(contextMessages()));
+    } else {
+      push('assistant', `No pude completar la acción: ${message}`);
+    }
+    setStatus('Revisa el mensaje del asistente.', true);
+  } finally {
+    busy = false;
+    if ($('chatSend')) $('chatSend').disabled = false;
+    if ($('chatInput')) $('chatInput').focus();
+  }
+}
+async function maybeWelcome(detail, force = false) {
+  if (!detail?.google || !detail.emailVerified || !detail.uid) return;
+  if (welcomeInFlight.has(detail.uid)) return;
+  welcomeInFlight.add(detail.uid);
+  const name = detail.displayName || String(detail.email || '').split('@')[0] || 'creador';
+  try {
+    const saved = localStorage.getItem(REAL_KEY(detail.uid));
+    if (saved && !force) {
+      if (saved.startsWith('data:image/')) {
+        push('assistant', 'Tu imagen de bienvenida ya está guardada en este dispositivo.', { image: saved, imageAlt: 'Tu imagen de bienvenida' });
+      } else {
+        push('assistant', 'Tu cuenta ya recibió su imagen de bienvenida en el servidor.');
+      }
+      return;
+    }
+    const payload = await requestImage({ purpose: 'welcome', token: await detail.getToken?.(), name });
+    const url = dataUrlFromImage(payload);
+    if (url) {
+      localStorage.setItem(REAL_KEY(detail.uid), url);
+      push('assistant', 'Esta es tu imagen de bienvenida, creada una sola vez para tu cuenta verificada de Google.', { image: url, imageAlt: 'Imagen de bienvenida generada con IA' });
+      return;
+    }
+    if (payload.alreadyGenerated) {
+      localStorage.setItem(REAL_KEY(detail.uid), 'claimed');
+      push('assistant', 'Tu cuenta ya recibió su imagen de bienvenida. Puedes generar otras imágenes con créditos en la sección Imágenes.');
+      return;
+    }
+    push('assistant', payload.message || 'No se generó la imagen de bienvenida.');
+  } catch (error) {
+    const code = error?.code || '';
+    if (code === 'IMAGE_SERVICE_NOT_CONFIGURED' && !force) {
+      const demo = demoWelcomeImage(name);
+      localStorage.setItem(DEMO_KEY(detail.uid), demo);
+      push('assistant', 'Vista previa local de tu bienvenida. Para generar la imagen real, configura GEMINI_API_KEY y Firebase Admin en el servidor.', { image: demo, imageAlt: 'Vista previa local de bienvenida' });
+    } else if (code !== 'IMAGE_SERVICE_NOT_CONFIGURED') {
+      push('assistant', `No se pudo crear tu imagen de bienvenida: ${safeError(error.message || error)}`);
+    }
+  } finally {
+    welcomeInFlight.delete(detail.uid);
+  }
+}
+function openChat() {
+  const panel = $('chatPanel');
+  if (!panel) return;
+  panel.hidden = false;
+  if ($('chatFab')) $('chatFab').setAttribute('aria-expanded', 'true');
+  if ($('chatInput')) $('chatInput').focus();
+}
+function closeChat() {
+  const panel = $('chatPanel');
+  if (panel) panel.hidden = true;
+  if ($('chatFab')) $('chatFab').setAttribute('aria-expanded', 'false');
+}
+function wire() {
+  $('chatFab')?.addEventListener('click', () => $('chatPanel').hidden ? openChat() : closeChat());
+  $('chatClose')?.addEventListener('click', closeChat);
+  $('chatSend')?.addEventListener('click', send);
+  $('chatInput')?.addEventListener('keydown', event => {
+    if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); send(); }
+  });
+  $('chatQuick')?.addEventListener('click', event => {
+    const button = event.target.closest('[data-chat-prompt]');
+    if (!button) return;
+    $('chatInput').value = button.dataset.chatPrompt;
+    openChat();
+    send();
+  });
+  $('chatAttach')?.addEventListener('click', () => $('chatImageInput')?.click());
+  $('chatMic')?.addEventListener('click', () => {
+    const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!Speech) { setStatus('El dictado por voz no está disponible en este navegador. Puedes usar el micrófono del teclado.', true); return; }
+    const recognition = new Speech();
+    recognition.lang = document.documentElement.lang?.startsWith('en') ? 'en-US' : 'es-EC';
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
+    setStatus('Escuchando… Habla ahora.');
+    recognition.onresult = event => {
+      const transcript = event.results?.[0]?.[0]?.transcript || '';
+      const input = $('chatInput');
+      if (input && transcript) {
+        input.value = [input.value.trim(), transcript].filter(Boolean).join(' ');
+        input.focus();
+        setStatus('Dictado listo. Revisa el texto y pulsa Enviar.');
+      }
+    };
+    recognition.onerror = () => setStatus('No se pudo completar el dictado. Revisa el permiso del micrófono.', true);
+    recognition.onend = () => { if ($('chatStatus')?.textContent === 'Escuchando… Habla ahora.') setStatus('Dictado finalizado.'); };
+    try { recognition.start(); } catch { setStatus('No se pudo iniciar el micrófono.', true); }
+  });
+  $('chatImageInput')?.addEventListener('change', event => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/') || file.size > 6 * 1024 * 1024) {
+      setStatus('Adjunta una imagen PNG, JPEG o WebP de hasta 6 MB.', true);
+      event.target.value = '';
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      pendingImage = String(reader.result);
+      const chip = $('chatAttachmentChip');
+      if (chip) chip.hidden = false;
+      setStatus('Imagen lista. Escribe qué deseas cambiar y envía.');
+      openChat();
+    };
+    reader.readAsDataURL(file);
+    event.target.value = '';
+  });
+  $('chatClear')?.addEventListener('click', () => {
+    if (!confirm('¿Borrar el historial del chat en este dispositivo?')) return;
+    history = [];
+    save();
+    render();
+  });
+  window.addEventListener('nexaone:auth', event => {
+    auth = event.detail;
+    const signed = Boolean(auth);
+    $('chatAuth').textContent = signed ? (auth.google ? 'Google verificado' : 'Sesión activa') : 'Modo invitado';
+    if (signed && !localStorage.getItem(`nexaone-welcome-seen-${auth.uid}`)) {
+      localStorage.setItem(`nexaone-welcome-seen-${auth.uid}`, '1');
+      maybeWelcome(auth);
+    }
+  });
+}
+load();
+render();
+setMode('local');
+$('chatQuick').innerHTML = QUICK.map(p => `<button type="button" data-chat-prompt="${p.replace(/"/g, '&quot;')}">${p}</button>`).join('');
+wire();
+Object.assign(window, { openChat, closeChat, nexaOneWelcomeImage: () => maybeWelcome(window.nexaOneAuth?.detail || null, true) });
