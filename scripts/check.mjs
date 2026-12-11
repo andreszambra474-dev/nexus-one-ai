@@ -5,13 +5,10 @@ import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const publicDir = path.join(root, 'public');
-for (const dir of ['public/js', 'scripts', 'tests', 'netlify/lib', 'src']) {
+for (const dir of ['public/js', 'scripts', 'tests', 'src']) {
   for (const file of await readdir(path.join(root, dir))) {
     if (/\.(m?js)$/.test(file)) execFileSync(process.execPath, ['--check', path.join(root, dir, file)], { stdio: 'pipe' });
   }
-}
-for (const file of await readdir(path.join(root, 'netlify/functions'))) {
-  if (/\.mjs$/.test(file)) execFileSync(process.execPath, ['--check', path.join(root, 'netlify/functions', file)], { stdio: 'pipe' });
 }
 const html = await readFile(path.join(publicDir, 'index.html'), 'utf8');
 for (const match of html.matchAll(/(?:src|href)="([^"#]+)"/g)) {
