@@ -167,7 +167,7 @@ export function friendlyGeminiError(error) {
   const status = message.match(/GEMINI_HTTP_(\d{3})/)?.[1] || '';
   const reason = message.split(':').slice(1).join(':').trim().slice(0, 90);
   if (/API_KEY_INVALID|API_KEY_NOT_VALID|401/i.test(message)) {
-    return `GEMINI_API_KEY inválida o sin permisos (${status || '401'}). Verifica que la variable esté en Netlify y que la API de Gemini esté habilitada${reason ? ': ' + reason : ''}.`;
+    return `GEMINI_API_KEY inválida o sin permisos (${status || '401'}). Verifica que la variable esté configurada en Cloudflare Workers y que la API de Gemini esté habilitada${reason ? ': ' + reason : ''}.`;
   }
   if (/quota|429|RESOURCE_EXHAUSTED/i.test(message)) return 'Cuota o límite de solicitudes agotado en Gemini (429). Revisa facturación y cuotas del proyecto.';
   if (/403|PERMISSION_DENIED/i.test(message)) return 'Gemini devolvió 403: permiso denegado. Revisa restricciones de API, dominio y permisos de la clave.';
