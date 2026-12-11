@@ -1,0 +1,5 @@
+Prueba de escritura del conector GitHub.
+Fecha: 2026-12-11
+Cuenta: andreszambra474-dev
+Objetivo: verificar que el conector puede crear un archivo en este repositorio.
+Este archivo es únicamente una prueba técnica.
