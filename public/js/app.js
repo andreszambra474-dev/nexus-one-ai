@@ -4,6 +4,22 @@ import {parseBackup, mergeProjects, createDraftSaver} from "./storage.js";
 
 'use strict';
 const $=id=>document.getElementById(id),KEY='nexaone-v02-projects',PROFILE='nexaone-v02-profile';
+const THEME_NAMES={violet:'Violeta & lila',dark:'Negro & blanco',light:'Blanco & negro',sky:'Azul & violeta'};
+function applyTheme(theme,persist=true){
+ if(!Object.hasOwn(THEME_NAMES,theme))theme='violet';
+ document.documentElement.dataset.theme=theme;
+ if(persist){try{localStorage.setItem('nexaone-theme',theme)}catch{}}
+ const picker=$('themePicker');
+ if(picker)picker.querySelectorAll('[data-theme-choice]').forEach(btn=>btn.setAttribute('aria-pressed',String(btn.dataset.themeChoice===theme)));
+ const status=$('themeStatus');if(status)status.textContent='Tema seleccionado: '+THEME_NAMES[theme];
+}
+function initThemePicker(){
+ const picker=$('themePicker');
+ if(picker)picker.querySelectorAll('[data-theme-choice]').forEach(btn=>btn.addEventListener('click',()=>applyTheme(btn.dataset.themeChoice)));
+ let saved='violet';try{saved=localStorage.getItem('nexaone-theme')||'violet'}catch{}
+ applyTheme(saved,false);
+}
+
 
 let current=tools[0],category='Todas',loadedId=null;const categories=['Todas','Favoritos',...new Set(tools.map(x=>x[3]))];
 function getJSON(key,fallback){try{return JSON.parse(localStorage.getItem(key))??fallback}catch{return fallback}}
@@ -41,6 +57,7 @@ async function importAll(ev){
 }
 function saveProfile(){localStorage.setItem(PROFILE,JSON.stringify({username:$('username').value,country:$('country').value,currency:$('currency').value}));alert('Preferencias guardadas.')}function wipe(){if(!confirm('¿Borrar proyectos, borradores y preferencias locales de NexaOne? Esta acción no elimina tu cuenta.'))return;draftSaver.cancel();Object.keys(localStorage).filter(k=>k.startsWith('nexa')).forEach(k=>localStorage.removeItem(k));location.reload()}
 $('plans').innerHTML=[['Gratis','US$0','1 imagen de bienvenida por cuenta verificada (pendiente de activación)'],['Básico','US$5.99/mes','Límites mensuales por definir'],['Plus','US$12.99/mes','Límites mensuales por definir'],['Pro','US$19.99/mes','Límites mensuales por definir'],['Ultra Max','US$29.99/mes','Límites mensuales por definir']].map(x=>`<div class="panel plan"><h3>${x[0]}</h3><h2>${x[1]}</h2><p>${x[2]}</p><button class="soft" disabled>Próximamente · sin cobros</button></div>`).join('');$('countTools').textContent=tools.length+' herramientas';$('featured').innerHTML=tools.slice(0,4).map(t=>`<button class="tile" onclick="openTool('${t[0]}')">${t[1]}<strong>${safe(t[2])}</strong><span>Abrir →</span></button>`).join('');let profile=getJSON(PROFILE,{});['username','country','currency'].forEach(k=>{if(profile[k])$(k).value=profile[k]});renderTools();
+initThemePicker();
 
 
 Object.assign(window,{go,renderTools,openTool,generate,saveProject,copyText,downloadText,printText,exportAll,importAll,saveProfile,wipe});

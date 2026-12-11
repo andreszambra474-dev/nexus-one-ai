@@ -148,6 +148,17 @@
 </section>
 <section id="profile" class="section">
 <h2>Perfil y configuración</h2>
+<div class="panel appearance-panel">
+<h3>🎨 Apariencia de NexaOne</h3>
+<p class="muted">Elige el estilo visual de toda la aplicación. Tu elección se guardará en este dispositivo.</p>
+<div class="theme-grid" id="themePicker" role="group" aria-label="Seleccionar tema">
+<button class="theme-card" type="button" data-theme-choice="violet" aria-pressed="false"><span class="theme-preview preview-violet" aria-hidden="true"><i></i><i></i><i></i></span><strong>Violeta &amp; lila</strong><small>Transparencias y azul celeste</small></button>
+<button class="theme-card" type="button" data-theme-choice="dark" aria-pressed="false"><span class="theme-preview preview-dark" aria-hidden="true"><i></i><i></i><i></i></span><strong>Negro &amp; blanco</strong><small>Contraste elegante</small></button>
+<button class="theme-card" type="button" data-theme-choice="light" aria-pressed="false"><span class="theme-preview preview-light" aria-hidden="true"><i></i><i></i><i></i></span><strong>Blanco &amp; negro</strong><small>Minimalista y limpio</small></button>
+<button class="theme-card" type="button" data-theme-choice="sky" aria-pressed="false"><span class="theme-preview preview-sky" aria-hidden="true"><i></i><i></i><i></i></span><strong>Azul &amp; violeta</strong><small>Celeste luminoso</small></button>
+</div>
+<p id="themeStatus" class="muted" role="status" aria-live="polite">Tema seleccionado: Violeta &amp; lila</p>
+</div>
 <div class="panel auth-shell" id="firebaseAuthBox">
 <h2>🔐 Tu cuenta NexaOne AI</h2>
 <p class="auth-note">Accede con Google, correo electrónico o como invitado. El acceso se verificará directamente con Firebase.</p>
