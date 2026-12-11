@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "nexaone-ai",
+  "name": "nexus-one-ai",
   "main": "src/index.js",
   "compatibility_date": "2026-12-11",
   "assets": {
