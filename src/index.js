@@ -1,0 +1,283 @@
+import {
+  DEFAULT_TEXT_MODEL,
+  DEFAULT_IMAGE_MODEL,
+  buildImageRequest,
+  cleanText,
+  extractImage,
+  welcomePromptFor,
+  buildChatRequest,
+  buildToolPrompt,
+  extractText,
+  friendlyGeminiError,
+  geminiErrorCode,
+  localChatReply,
+  localToolReply,
+  normalizeMessages,
+} from "./ai-core.mjs";
+import { verifyFirebaseToken, reserveImageJob, completeImageJob, refundImageJob } from "./firebase-rest.js";
+
+const JSON_HEADERS = {
+  "content-type": "application/json; charset=utf-8",
+  "cache-control": "no-store",
+  "x-content-type-options": "nosniff",
+};
+const reply = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: JSON_HEADERS });
+const buckets = new Map();
+
+function rateLimit(key, max, windowMs) {
+  const now = Date.now();
+  const entry = buckets.get(key) || { start: now, hits: 0 };
+  if (now - entry.start > windowMs) { entry.start = now; entry.hits = 0; }
+  entry.hits += 1;
+  buckets.set(key, entry);
+  if (buckets.size > 2000) {
+    for (const [k, value] of buckets) if (now - value.start > windowMs) buckets.delete(k);
+  }
+  return entry.hits <= max;
+}
+
+function clientKey(request) {
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  return ip.slice(0, 64);
+}
+
+async function handleChat(request, env) {
+  if (request.method !== "POST") return reply({ error: "Método no permitido." }, 405);
+  let body;
+  try { body = await request.json(); } catch { return reply({ error: "JSON no válido." }, 400); }
+
+  let messages;
+  try { messages = normalizeMessages(body.messages); }
+  catch (error) { return reply({ error: error.message }, 400); }
+
+  const tool = body.tool?.id ? {
+    id: String(body.tool.id).slice(0, 40),
+    fields: body.tool.fields && typeof body.tool.fields === "object" && !Array.isArray(body.tool.fields) ? body.tool.fields : {},
+    currency: String(body.tool.currency || "USD").slice(0, 10),
+  } : null;
+  if (tool) {
+    try { buildToolPrompt(tool.id, tool.fields, tool.currency); }
+    catch (error) { return reply({ error: error.message }, 400); }
+  }
+
+  const apiKey = env.GEMINI_API_KEY;
+  const key = clientKey(request);
+  if (apiKey && !rateLimit(`chat:${key}`, 40, 60 * 60 * 1000)) {
+    return reply({ error: "Límite horario alcanzado. El asistente local sigue disponible en la app." }, 429);
+  }
+  const model = env.GEMINI_TEXT_MODEL || DEFAULT_TEXT_MODEL;
+  if (!apiKey) {
+    return reply({
+      mode: "local",
+      model: "modo-local",
+      text: tool ? localToolReply(tool.id, tool.fields, tool.currency) : localChatReply(messages),
+      note: "Respuesta local: configura GEMINI_API_KEY como secreto del Worker para activar Gemini.",
+    });
+  }
+
+  try {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 30000);
+    let response;
+    try {
+      response = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+        {
+          method: "POST",
+          signal: controller.signal,
+          headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
+          body: JSON.stringify(buildChatRequest(messages, {
+            maxOutputTokens: Number(env.GEMINI_MAX_OUTPUT_TOKENS) || 2200,
+            tool,
+          })),
+        },
+      );
+    } finally { clearTimeout(timeout); }
+    if (!response.ok) {
+      let detail = "";
+      try { detail = String((await response.json())?.error?.message || "").slice(0, 120); } catch {}
+      throw new Error(`GEMINI_HTTP_${response.status}${detail ? ": " + detail : ""}`);
+    }
+    const text = extractText(await response.json());
+    if (!text) throw new Error("EMPTY_GEMINI_RESPONSE");
+    return reply({ mode: "gemini", model, text });
+  } catch (error) {
+    return reply({
+      mode: "local",
+      degraded: true,
+      model: "modo-local",
+      errorCode: geminiErrorCode(error),
+      text: `${friendlyGeminiError(error)}\\n\\n${tool ? localToolReply(tool.id, tool.fields, tool.currency) : localChatReply(messages)}`,
+    });
+  }
+}
+
+function handleHealth(env) {
+  const key = env.GEMINI_API_KEY || "";
+  const projectId = env.FIREBASE_PROJECT_ID || "";
+  const serviceAccount = env.FIREBASE_SERVICE_ACCOUNT_JSON || "";
+  let firebase = { present: Boolean(serviceAccount), projectMatch: null, hasPrivateKey: false };
+  if (serviceAccount) {
+    try {
+      const account = JSON.parse(serviceAccount);
+      firebase = {
+        present: true,
+        projectMatch: Boolean(projectId) && account.project_id === projectId,
+        hasPrivateKey: Boolean(account.private_key && account.client_email),
+      };
+    } catch { firebase = { present: true, projectMatch: false, hasPrivateKey: false, invalidJson: true }; }
+  }
+  const checks = [];
+  checks.push(key
+    ? (/^AIza[\w-]{30,}$/.test(key)
+      ? { level: "ok", code: "GEMINI_API_KEY_PRESENT", message: "GEMINI_API_KEY presente con formato válido." }
+      : { level: "error", code: "GEMINI_API_KEY_FORMAT", message: "La clave Gemini no tiene el formato esperado." })
+    : { level: "error", code: "GEMINI_API_KEY_MISSING", message: "Falta el secreto GEMINI_API_KEY del Worker." });
+  checks.push(firebase.present && firebase.hasPrivateKey && firebase.projectMatch
+    ? { level: "ok", code: "FIREBASE_SERVICE_ACCOUNT_PRESENT", message: "Cuenta de servicio Firebase presente y proyecto coincidente." }
+    : { level: "error", code: "FIREBASE_SERVICE_ACCOUNT_MISSING_OR_INVALID", message: "Configura FIREBASE_SERVICE_ACCOUNT_JSON y FIREBASE_PROJECT_ID como variables del Worker." });
+  checks.push(env.FIREBASE_WEB_API_KEY
+    ? { level: "ok", code: "FIREBASE_WEB_API_KEY_PRESENT", message: "Identity Toolkit disponible para validar cuentas deshabilitadas y tokens revocados." }
+    : { level: "error", code: "FIREBASE_WEB_API_KEY_MISSING", message: "Configura FIREBASE_WEB_API_KEY para verificar el estado de las cuentas Firebase." });
+  checks.push({ level: "info", code: "MODELS", message: `Texto: ${env.GEMINI_TEXT_MODEL || DEFAULT_TEXT_MODEL} · Imagen: ${env.GEMINI_IMAGE_MODEL || DEFAULT_IMAGE_MODEL}` });
+  return reply({
+    ok: checks.every(item => item.level !== "error"),
+    environment: "cloudflare-workers",
+    projectIdConfigured: Boolean(projectId),
+    firebaseAuthLookupConfigured: Boolean(env.FIREBASE_WEB_API_KEY),
+    geminiKey: { present: Boolean(key), plausible: Boolean(key && /^AIza[\w-]{30,}$/.test(key)) },
+    firebaseAdmin: firebase,
+    models: {
+      text: env.GEMINI_TEXT_MODEL || DEFAULT_TEXT_MODEL,
+      image: env.GEMINI_IMAGE_MODEL || DEFAULT_IMAGE_MODEL,
+    },
+    checks,
+    hint: "El diagnóstico nunca devuelve claves privadas.",
+  });
+}
+
+
+const IMAGE_PLANS = Object.freeze({ free: 0, basic: 599, plus: 1299, pro: 1999, ultra_max: 2999 });
+
+async function callGeminiImage(prompt, image, env) {
+  const model = env.GEMINI_IMAGE_MODEL || DEFAULT_IMAGE_MODEL;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 55000);
+  try {
+    const response = await fetch(
+      "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent",
+      {
+        method: "POST",
+        signal: controller.signal,
+        headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+        body: JSON.stringify(buildImageRequest({ prompt, image })),
+      },
+    );
+    if (!response.ok) throw new Error("IMAGE_PROVIDER_ERROR_" + response.status);
+    const found = extractImage(await response.json());
+    if (!found) throw new Error("NO_IMAGE_RETURNED");
+    return found;
+  } finally { clearTimeout(timeout); }
+}
+
+async function handleImage(request, env) {
+  if (request.method !== "POST") return reply({ error: "Método no permitido." }, 405);
+  if (!env.GEMINI_API_KEY) return reply({
+    code: "IMAGE_SERVICE_NOT_CONFIGURED",
+    error: "La generación de imágenes requiere GEMINI_API_KEY como secreto del Worker.",
+  }, 503);
+  let body;
+  try { body = await request.json(); } catch { return reply({ error: "JSON no válido." }, 400); }
+
+  const purpose = ["welcome", "image", "edit"].includes(body.purpose) ? body.purpose : "image";
+  const token = (request.headers.get("authorization") || "").match(/^Bearer (.+)$/i)?.[1] || "";
+  let identity;
+  try { identity = await verifyFirebaseToken(token, env); }
+  catch (error) {
+    const message = String(error?.message || "");
+    const status = message === "AUTH_REQUIRED" ? 401 : 401;
+    return reply({ error: status === 401 ? "No se pudo verificar tu sesión con Firebase. Inicia sesión nuevamente." : "Sesión no válida." }, status);
+  }
+  if (purpose === "welcome" && !identity.google) {
+    return reply({ code: "GOOGLE_VERIFIED_REQUIRED", error: "La imagen de bienvenida es exclusiva de cuentas verificadas que ingresaron con Google." }, 403);
+  }
+  if (purpose !== "welcome" && !identity.emailVerified) {
+    return reply({ error: "Verifica tu correo antes de generar o editar imágenes." }, 403);
+  }
+
+  const prompt = purpose === "welcome"
+    ? welcomePromptFor(body.name || identity.email || "")
+    : cleanText(body.prompt, 2000);
+  if (purpose !== "welcome" && prompt.length < 5) {
+    return reply({ error: "Describe la imagen con al menos 5 caracteres." }, 400);
+  }
+  let image = null;
+  if (purpose === "edit") {
+    const data = cleanText(body.image?.data, 8 * 1024 * 1024);
+    const mimeType = cleanText(body.image?.mimeType, 40);
+    if (!/^image\/(png|jpeg|webp|gif)$/.test(mimeType) || !/^[A-Za-z0-9+/=]+$/.test(data)) {
+      return reply({ error: "Adjunta una imagen PNG, JPEG, WebP o GIF válida." }, 400);
+    }
+    image = { data, mimeType };
+  }
+
+  const jobId = crypto.randomUUID();
+  let reservation;
+  try {
+    reservation = await reserveImageJob(env, identity, purpose, jobId, IMAGE_PLANS);
+    if (reservation.alreadyGenerated) {
+      return reply({ alreadyGenerated: true, message: "Esta cuenta ya recibió su imagen de bienvenida." });
+    }
+  } catch (error) {
+    const noCredits = error?.message === "NO_CREDITS";
+    console.error("IMAGE_RESERVE_FAILURE", String(error?.message || "").slice(0, 100));
+    return reply({
+      code: noCredits ? "NO_CREDITS" : "RESERVATION_FAILED",
+      error: noCredits ? "No tienes créditos de imagen disponibles." : "No se pudo reservar la generación. Inténtalo de nuevo.",
+    }, noCredits ? 402 : 503);
+  }
+
+  try {
+    const generated = await callGeminiImage(prompt, image, env);
+    await completeImageJob(env, reservation, purpose);
+    return reply({ jobId, purpose, mimeType: generated.mimeType, imageBase64: generated.data });
+  } catch (error) {
+    console.error("IMAGE_GENERATION_FAILURE", jobId, String(error?.message || "").slice(0, 100));
+    try { await refundImageJob(env, reservation); }
+    catch (refundError) {
+      console.error("REFUND_REQUIRES_RECONCILIATION", jobId, String(refundError?.message || "").slice(0, 100));
+    }
+    const status = /IMAGE_PROVIDER_ERROR_429|RESOURCE_EXHAUSTED/.test(String(error?.message || "")) ? 429 : 502;
+    return reply({
+      error: status === 429 ? "Cuota del proveedor agotada. Inténtalo más tarde." : "No se pudo generar la imagen; se intentó devolver el crédito.",
+      jobId,
+    }, status);
+  }
+}
+
+async function route(request, env) {
+  const url = new URL(request.url);
+  if (url.pathname === "/api/health") {
+    if (!["GET", "HEAD"].includes(request.method)) return reply({ error: "Método no permitido." }, 405);
+    return handleHealth(env);
+  }
+  if (url.pathname === "/api/chat") return handleChat(request, env);
+  if (url.pathname === "/api/generate-image") return handleImage(request, env);
+  return env.ASSETS.fetch(request);
+}
+
+export default {
+  async fetch(request, env) {
+    try {
+      const response = await route(request, env);
+      const headers = new Headers(response.headers);
+      headers.set("x-content-type-options", "nosniff");
+      headers.set("referrer-policy", "strict-origin-when-cross-origin");
+      headers.set("x-frame-options", "DENY");
+      return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+    } catch (error) {
+      console.error("WORKER_UNHANDLED_ERROR", String(error?.message || error).slice(0, 160));
+      return reply({ error: "Error interno del servidor." }, 500);
+    }
+  },
+};

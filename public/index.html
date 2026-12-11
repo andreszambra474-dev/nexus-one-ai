@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0b1221">
+<title>NexaOne AI · Asistente 24/7</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#101b31">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="NexaOne AI">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header>
+<div>
+<div class="brand">✦ NexaOne AI <small style="font-size:10px;color:#adc0d8">STUDIO · v0.11</small>
+</div>
+<div class="muted">Crea · Organiza · Crece</div>
+</div>
+<button class="soft" onclick="go('profile')">⚙ Perfil</button>
+</header>
+<main class="shell">
+<section id="home" class="section on">
+<div class="hero">
+<span class="tag">✦ TU ESPACIO DIGITAL</span>
+<h1>Una idea puede convertirse en tu próximo gran proyecto.</h1>
+<p style="color:#c3d1e5">24 herramientas y un asistente NexaOne AI disponible 24/7 para redacciones, guiones, prompts, investigaciones y edición de imágenes.</p>
+<button class="soft gold" onclick="go('tools')">Explorar herramientas →</button>
+<div class="stats">
+<span class="pill" id="countTools">
+</span>
+<span class="pill">✦ Chat AI + Gemini + modo local</span>
+<span class="pill">🌎 Interfaz en español</span>
+</div>
+</div>
+<h2>Accesos rápidos</h2>
+<div id="featured" class="grid">
+</div>
+<div class="panel">
+<h3>¿Qué hay de nuevo?</h3>
+<p>24 herramientas, asistente conversacional, guiones estructurados, prompts de imagen y video, investigación guiada, proyectos locales y planes en vista previa.</p>
+<div class="notice">El chat funciona siempre: usa Gemini cuando el servidor tiene API key y responde en modo local cuando no la tiene. Las imágenes reales y la edición requieren configuración del servidor; los prompts funcionan sin ella. No hay cobros activos.</div>
+</div>
+</section>
+<section id="tools" class="section">
+<h2>Biblioteca de herramientas</h2>
+<input id="search" placeholder="🔎 Buscar herramientas..." oninput="renderTools()">
+<div class="nav" id="categories">
+</div>
+<div class="grid" id="toolGrid">
+</div>
+</section>
+<section id="studio" class="section">
+<div class="row">
+<button class="soft" onclick="go('tools')">← Herramientas</button>
+<span class="tag" id="toolCat">
+</span>
+</div>
+<h2 id="toolName">
+</h2>
+<p class="muted" id="toolDesc">
+</p>
+<div class="split">
+<div class="panel">
+<h3>Configurar</h3>
+<div id="toolFields">
+</div>
+<div class="ai-actions">
+<button id="geminiGenerate" class="soft gold" type="button">✦ Generar con Gemini</button>
+<button class="soft" onclick="generate()" type="button">Usar plantilla local</button>
+</div>
+<p id="geminiStatus" role="status" aria-live="polite" class="muted">Gemini: comprobando conexión…</p>
+<p class="muted">Las respuestas de IA pueden contener errores. Revisa el resultado antes de usarlo.</p>
+</div>
+<div class="panel">
+<div class="row" style="justify-content:space-between">
+<h3>Tu resultado editable</h3>
+<span class="tag">Puedes modificarlo</span>
+</div>
+<p id="saveStatus" role="status" class="muted">
+</p>
+<textarea id="result" style="min-height:350px" placeholder="Aquí aparecerá tu resultado...">
+</textarea>
+<div class="row">
+<button class="soft gold" onclick="saveProject()">💾 Guardar proyecto</button>
+<button class="soft" onclick="copyText()">Copiar</button>
+<button class="soft" onclick="downloadText()">TXT</button>
+<button class="soft" onclick="printText()">PDF / Imprimir</button>
+</div>
+</div>
+</div>
+</section>
+<section id="images" class="section">
+<h2>Estudio de imágenes IA · Gemini</h2>
+<div class="panel">
+<div class="nav" id="imageTabs">
+<button id="imageTabGenerate" class="soft gold" type="button">Generar imagen</button>
+<button id="imageTabEdit" class="soft" type="button">Editar imagen</button>
+<button id="imageTabWelcome" class="soft" type="button">Imagen de bienvenida</button>
+</div>
+<p class="muted">Cuenta verificada requerida. Una sola imagen de bienvenida por cuenta verificada con Google; las demás generaciones usan créditos del servidor.</p>
+<label for="imagePrompt">Describe tu imagen o el cambio que deseas</label>
+<textarea id="imagePrompt" maxlength="2000" style="min-height:120px" placeholder="Retrato profesional de una creadora digital, iluminación de estudio"></textarea>
+<div id="imageEditorRow" hidden>
+<label for="imageEditorFile">Selecciona la imagen a editar (PNG, JPEG o WebP, máx. 6 MB)</label>
+<input id="imageEditorFile" type="file" accept="image/png,image/jpeg,image/webp">
+<img id="imageEditorPreview" alt="Vista previa de la imagen a editar" hidden style="max-width:220px;border-radius:10px;margin-top:8px">
+</div>
+<button id="imageGenerate" class="soft gold" type="button">Generar imagen real</button>
+<p id="imageStatus" role="status" aria-live="polite" class="muted">Preparando el estudio de imágenes…</p>
+<div id="imageResult" hidden><img id="generatedImage" alt="Imagen generada con inteligencia artificial" style="display:block;max-width:100%;height:auto;border-radius:12px;margin:12px 0"><a id="imageDownload" class="soft gold" download="nexaone-imagen.png">Descargar imagen</a></div>
+</div>
+<div class="panel">
+<h3>¿Cómo funciona?</h3>
+<p>El navegador envía tu solicitud a <code>/api/generate-image</code>. El servidor verifica tu sesión de Firebase, comprueba créditos o la imagen de bienvenida única y llama a Gemini. Nunca pegues claves privadas en la app.</p>
+<p class="muted">Sin configuración del servidor, el chat y las 24 herramientas siguen activos en modo local; el estudio muestra una vista previa claramente identificada como local.</p>
+</div>
+</section><section id="projects" class="section">
+<h2>Mis proyectos</h2>
+<p class="muted">Guardados únicamente en este navegador. Puedes abrirlos, exportarlos o eliminarlos.</p>
+<div class="row">
+<button class="soft" onclick="exportAll()">Exportar copia JSON</button>
+<button class="soft" onclick="document.getElementById('importFile').click()">Importar copia JSON</button>
+<input class="hidden" type="file" id="importFile" accept="application/json" onchange="importAll(event)">
+</div>
+<div id="projectList">
+</div>
+</section>
+<section id="premium" class="section">
+<h2>Planes NexaOne AI</h2>
+<div class="panel">
+<h3>🪙 Créditos Nexa · tarifas propuestas</h3>
+<p>Consulta: 1 crédito · Guion o prompt: 2 · Auditoría: 3 · Imagen o edición: 10.</p>
+<p>
+<b>Regla de imágenes:</b> una sola imagen promocional por cuenta verificada, nunca una diaria. Las demás requieren suscripción, créditos y cupo mensual.</p>
+<div class="notice">Este es el catálogo de precios, NO una billetera real. No hay imágenes, pagos ni descuentos seguros de créditos habilitados hasta integrar un backend y presupuesto de API.</div>
+</div>
+<p class="muted">Precios propuestos en USD; ninguna compra está habilitada.</p>
+<div class="row" id="plans">
+</div>
+<div class="panel">
+<h3>Pasarela de pagos</h3>
+<p>PayPal está propuesto como primera opción. Los cobros recurrentes deben confirmarse para una cuenta empresarial de Ecuador. No se activará Premium sin verificación del pago en un servidor seguro.</p>
+<div class="notice">No introduzcas contraseñas, claves API ni datos de tarjetas en este prototipo.</div>
+</div>
+</section>
+<section id="profile" class="section">
+<h2>Perfil y configuración</h2>
+<div class="panel appearance-panel">
+<h3>🎨 Apariencia de NexaOne</h3>
+<p class="muted">Elige el estilo visual de toda la aplicación. Tu elección se guardará en este dispositivo.</p>
+<div class="theme-grid" id="themePicker" role="group" aria-label="Seleccionar tema">
+<button class="theme-card" type="button" data-theme-choice="violet" aria-pressed="false"><span class="theme-preview preview-violet" aria-hidden="true"><i></i><i></i><i></i></span><strong>Violeta &amp; lila</strong><small>Transparencias y azul celeste</small></button>
+<button class="theme-card" type="button" data-theme-choice="dark" aria-pressed="false"><span class="theme-preview preview-dark" aria-hidden="true"><i></i><i></i><i></i></span><strong>Negro &amp; blanco</strong><small>Contraste elegante</small></button>
+<button class="theme-card" type="button" data-theme-choice="light" aria-pressed="false"><span class="theme-preview preview-light" aria-hidden="true"><i></i><i></i><i></i></span><strong>Blanco &amp; negro</strong><small>Minimalista y limpio</small></button>
+<button class="theme-card" type="button" data-theme-choice="sky" aria-pressed="false"><span class="theme-preview preview-sky" aria-hidden="true"><i></i><i></i><i></i></span><strong>Azul &amp; violeta</strong><small>Celeste luminoso</small></button>
+</div>
+<p id="themeStatus" class="muted" role="status" aria-live="polite">Tema seleccionado: Violeta &amp; lila</p>
+</div>
+<div class="panel auth-shell" id="firebaseAuthBox">
+<h2>🔐 Tu cuenta NexaOne AI</h2>
+<p class="auth-note">Accede con Google, correo electrónico o como invitado. El acceso se verificará directamente con Firebase.</p>
+<div id="authSignedOut">
+<div class="auth-tabs">
+<button class="soft gold" type="button" data-auth-tab="login">Entrar</button>
+<button class="soft" type="button" data-auth-tab="register">Crear cuenta</button>
+<button class="soft" type="button" data-auth-tab="link">Sin contraseña</button>
+</div>
+<div class="auth-pane active" id="auth-login">
+<label for="authEmail">Correo electrónico</label>
+<input id="authEmail" type="email" autocomplete="email" placeholder="tu@correo.com">
+<label for="authPassword">Contraseña</label>
+<input id="authPassword" type="password" autocomplete="current-password" placeholder="Tu contraseña">
+<div class="auth-actions">
+<button class="soft gold" id="authLogin" type="button">Iniciar sesión</button>
+<button class="soft" id="authReset" type="button">Olvidé mi contraseña</button>
+</div>
+</div>
+<div class="auth-pane" id="auth-register">
+<label for="authRegEmail">Correo electrónico</label>
+<input id="authRegEmail" type="email" autocomplete="email" placeholder="tu@correo.com">
+<label for="authRegPassword">Contraseña (mínimo 6 caracteres)</label>
+<input id="authRegPassword" type="password" autocomplete="new-password" placeholder="Crea una contraseña">
+<button class="soft gold" id="authRegister" type="button">Crear cuenta</button>
+</div>
+<div class="auth-pane" id="auth-link">
+<label for="authLinkEmail">Correo electrónico</label>
+<input id="authLinkEmail" type="email" autocomplete="email" placeholder="tu@correo.com">
+<button class="soft gold" id="authSendLink" type="button">Enviarme un enlace de acceso</button>
+<p class="auth-note">Abre el enlace en este navegador. Si cambias de dispositivo, se te pedirá confirmar tu correo.</p>
+</div>
+<hr style="border:0;border-top:1px solid #35445b;margin:16px 0">
+<div class="auth-actions">
+<button class="soft" id="authGoogle" type="button">🌐 Continuar con Google</button>
+<button class="soft" id="authGuest" type="button">👤 Continuar como invitado</button>
+</div>
+</div>
+<div id="authSignedIn" hidden>
+<p>Sesión activa: <strong id="authUser">
+</strong>
+</p>
+<p class="auth-note" id="authAccountType">
+</p>
+<div class="auth-actions">
+<button class="soft gold" id="authVerify" type="button">Verificar correo</button>
+<button class="soft" id="authLogout" type="button">Cerrar sesión</button>
+</div>
+</div>
+<div class="auth-msg" id="authStatus" role="status" aria-live="polite">Preparando autenticación segura…</div>
+<p class="auth-note">Tus proyectos actuales siguen guardándose solo en este dispositivo. La sincronización en la nube aún no está disponible. No introduzcas datos confidenciales en las herramientas.</p>
+</div>
+<div class="panel">
+<label>Tu nombre</label>
+<input id="username" placeholder="Nombre para personalizar la app">
+<label>País o región</label>
+<select id="country">
+<option value="EC">Ecuador</option>
+<option value="MX">México</option>
+<option value="US">Estados Unidos</option>
+<option value="ES">España</option>
+<option value="CO">Colombia</option>
+<option value="PE">Perú</option>
+<option value="AR">Argentina</option>
+<option value="BR">Brasil</option>
+<option value="other">Otro país</option>
+</select>
+<label>Moneda de trabajo</label>
+<select id="currency">
+<option>USD</option>
+<option>EUR</option>
+<option>MXN</option>
+<option>COP</option>
+<option>PEN</option>
+<option>ARS</option>
+<option>BRL</option>
+<option>GBP</option>
+</select>
+<button class="soft gold" onclick="saveProfile()">Guardar preferencias</button>
+</div>
+<div class="panel">
+<h3>✦ Motor de IA · Gemini</h3>
+<p class="muted">Las 24 herramientas y el chat usan <code>/api/chat</code>. La clave Gemini se lee solo en el servidor (Netlify), nunca en el navegador. Si no está configurada, verás resultados locales identificados como tales.</p>
+<div class="row">
+<button class="soft gold" id="checkServerAI" type="button">Diagnosticar servidor</button>
+<button class="soft" id="testGemini" type="button">Probar conexión IA</button>
+<button class="soft" id="copyDiagnostic" type="button">Copiar diagnóstico</button>
+</div>
+<label for="aiDebugLog">Detalle técnico (sin claves ni tokens)</label>
+<textarea id="aiDebugLog" readonly style="min-height:110px" placeholder="Pulsa Diagnosticar servidor o genera contenido para ver el estado del motor.">
+</textarea>
+<p id="aiSetupStatus" role="status" class="muted">El diagnóstico indica si faltan GEMINI_API_KEY, Firebase Admin o si el proyecto no coincide.</p>
+<details>
+<summary>Laboratorio heredado de App Check (opcional, ya no es obligatorio)</summary>
+<p class="muted">Aquí solo va la <b>clave pública de sitio</b> de reCAPTCHA Enterprise (empieza con 6L). No pegues aquí una GEMINI_API_KEY: esa va en Netlify con el nombre exacto <code>GEMINI_API_KEY</code>.</p>
+<label for="siteKeyInput">Clave pública de sitio (App Check)</label>
+<input id="siteKeyInput" type="text" placeholder="6L… (solo si usas el laboratorio heredado)" autocomplete="off" spellcheck="false">
+<div class="row">
+<button class="soft" id="activateGemini" type="button">Inicializar App Check heredado</button>
+<button class="soft" id="checkAppCheck" type="button">Verificar App Check</button>
+</div>
+</details>
+</div>
+</div>
+<div class="panel">
+<h3>Privacidad y datos</h3>
+<p class="muted">Los proyectos se guardan en almacenamiento local del navegador; otros usuarios del mismo dispositivo podrían acceder a ellos. No guardes información confidencial.</p>
+<button class="soft danger" onclick="wipe()">Borrar todos mis datos locales</button>
+</div>
+</section>
+</main>
+<div id="chatDock">
+<section id="chatPanel" class="chat-panel" hidden aria-label="Asistente NexaOne AI">
+<header class="chat-head">
+<div><strong>✦ NexaOne AI</strong><span id="chatMode" class="chat-mode">Asistente local · 24/7</span></div>
+<div><span id="chatAuth" class="chat-auth">Modo invitado</span><button id="chatClose" class="chat-icon" type="button" aria-label="Cerrar chat">×</button></div>
+</header>
+<div id="chatLog" class="chat-log" role="log" aria-live="polite"></div>
+<div id="chatQuick" class="chat-quick"></div>
+<p id="chatStatus" class="chat-status" role="status" aria-live="polite">El asistente está listo.</p>
+<div id="chatAttachmentChip" class="chat-chip" hidden>Imagen adjunta lista</div>
+<div class="chat-composer">
+<input id="chatImageInput" class="hidden" type="file" accept="image/png,image/jpeg,image/webp">
+<button id="chatAttach" class="chat-icon" type="button" title="Adjuntar imagen para editar" aria-label="Adjuntar imagen">🖼️</button>
+<button id="chatMic" class="chat-icon" type="button" title="Dictar mensaje" aria-label="Dictar mensaje">🎙️</button>
+<textarea id="chatInput" rows="2" maxlength="6000" placeholder="Pregúntame por guiones, prompts, textos o investigaciones…"></textarea>
+<button id="chatSend" class="soft gold" type="button">Enviar</button>
+<button id="chatClear" class="chat-icon" type="button" title="Borrar historial" aria-label="Borrar historial">⌫</button>
+</div>
+</section>
+<button id="chatFab" class="chat-fab" type="button" aria-expanded="false" aria-controls="chatPanel">✦ Nexa AI <span class="chat-dot"></span></button>
+</div>
+<nav class="bottom">
+<button id="bhome" class="on" onclick="go('home')">⌂<br>Inicio</button>
+<button id="btools" onclick="go('tools')">▦<br>Herramientas</button>
+<button id="bimages" onclick="go('images')">▧<br>Imágenes</button><button id="bchat" onclick="openChat()">✦<br>Asistente</button><button id="bprojects" onclick="go('projects')">▤<br>Proyectos</button>
+<button id="bpremium" onclick="go('premium')">✦<br>Premium</button>
+<button id="bprofile" onclick="go('profile')">◉<br>Perfil</button>
+</nav>
+<script type="module" src="js/app.js">
+</script>
+<script type="module" src="js/chat.js"></script>
+<script type="module" src="js/images.js"></script>
+<script type="module" src="js/auth.js">
+</script>
+<script type="module" src="js/ai.js">
+</script>
+</body>
+</html>
