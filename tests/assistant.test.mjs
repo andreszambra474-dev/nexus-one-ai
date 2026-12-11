@@ -17,7 +17,7 @@ import {
   isGoogleVerified,
   normalizeMessages,
   welcomePromptFor,
-} from '../netlify/lib/ai-core.mjs';
+} from '../src/ai-core.mjs';
 import { localChatReply } from '../public/js/chat-local.js';
 import { tools } from '../public/js/catalog.js';
 import { dataUrlFromImage, demoWelcomeImage, parseDataUrl, requestImage } from '../public/js/image-service.js';
