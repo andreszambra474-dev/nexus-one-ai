@@ -22,7 +22,8 @@ export async function verifyFirebaseToken(token, env) {
       claims.iss !== `https://securetoken.google.com/${env.FIREBASE_PROJECT_ID}` ||
       !claims.sub || claims.sub.length > 128 ||
       !Number.isFinite(claims.exp) || claims.exp <= now ||
-      !Number.isFinite(claims.iat) || claims.iat > now + 300) {
+      !Number.isFinite(claims.iat) || claims.iat > now + 300 ||
+      !Number.isFinite(claims.auth_time) || claims.auth_time > now + 300) {
     throw new Error("INVALID_TOKEN_CLAIMS");
   }
   if (!firebaseKeys || Date.now() > firebaseKeysUntil) {
@@ -158,9 +159,8 @@ export async function reserveImageJob(env, identity, purpose, jobId, plans) {
   const userFields = purpose === "welcome"
     ? { freeImageUsed: val.boolean(true), welcomeImage: val.map({ status: val.string("reserved"), jobId: val.string(jobId), createdAt: val.timestamp(now) }), updatedAt: val.timestamp(now) }
     : { imageCredits: val.integer(credits - 1), updatedAt: val.timestamp(now) };
-  const userMask = purpose === "welcome" ? ["freeImageUsed", "welcomeImage", "updatedAt"] : ["imageCredits", "updatedAt"];
-  if (!existing) userFields.plan = val.string(plan);
-  if (!existing) userMask.push("plan");
+  userFields.plan = val.string(plan);
+  const userMask = purpose === "welcome" ? ["freeImageUsed", "welcomeImage", "updatedAt", "plan"] : ["imageCredits", "updatedAt", "plan"];
   const userPrecondition = existing ? { updateTime: existing.updateTime } : { exists: false };
   const jobName = `projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents/${jobPath}`;
   await commitWrites(env, [
