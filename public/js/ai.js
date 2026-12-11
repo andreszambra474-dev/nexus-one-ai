@@ -1,7 +1,7 @@
 import { safeError } from "./storage.js";
 
 // Generation now goes through the server. This means the 24 tools use
-// GEMINI_API_KEY from Netlify and no longer depend on an App Check site key.
+// GEMINI_API_KEY from Cloudflare Workers and no longer depend on an App Check site key.
 const el = id => document.getElementById(id);
 const SITE_KEY = 'nexaone-appcheck-public-site-key';
 let working = false;
