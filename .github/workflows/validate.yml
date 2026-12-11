@@ -1,9 +1,9 @@
-name: Validate NexaOne
+name: Validate Nexa One AI
 on:
   pull_request:
     branches: [main]
   push:
-    branches: [main, feat/server-image-credits-v010]
+    branches: [main, work/nexaone-v0.11.1-themes]
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -17,3 +17,4 @@ jobs:
       - run: npm install --ignore-scripts
       - run: npm run check
       - run: npm test
+      - run: npx wrangler deploy --dry-run
