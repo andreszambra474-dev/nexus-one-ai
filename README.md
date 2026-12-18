@@ -40,13 +40,13 @@ Configura las variables y secretos indicados en [docs/IMAGE_SERVER_SETUP.md](doc
 
 | Ruta | Función |
 | --- | --- |
-| `POST /api/chat` | Chat y generación de contenido para las 24 herramientas; Gemini con fallback local. |
+| `POST /api/chat` | Chat y generación de contenido para las 24 herramientas; fallback secuencial entre cuatro modelos Gemini y modo local. |
 | `POST /api/generate-image` | Generación, edición y bienvenida; exige sesión Firebase verificada y reserva de créditos. |
 | `GET /api/health` | Diagnóstico de configuración sin exponer secretos. |
 
 ## Estado
 
-- Migración del backend a Workers: implementada en la rama de trabajo; pendiente validación completa y despliegue.
+- Migración del backend a Workers: implementada en la rama de trabajo; pendiente validación completa y despliegue.\n- Fallback de chat: Gemini 3.6 Flash → 3.8 Flash → 4 Hydrogen → 3.5 Flash; errores permanentes de clave/permisos no reintentan.
 - Firebase ID token: firma, emisor, audiencia, expiración, usuario deshabilitado y revocación comprobados.
 - Créditos: escrituras Firestore con precondiciones de versión para evitar reservas concurrentes duplicadas.
 - Pagos PayPal: no implementados ni activados.
