@@ -12,7 +12,8 @@ En Workers & Pages → tu Worker → Settings → Variables and Secrets, configu
 | `FIREBASE_SERVICE_ACCOUNT_JSON` | Secret | Sí para imágenes | JSON completo de la cuenta de servicio Firebase, en una sola variable. |
 | `FIREBASE_WEB_API_KEY` | Variable | Sí para imágenes | API key web pública de Firebase; permite consultar el estado de la cuenta y rechazar usuarios deshabilitados o tokens revocados. |
 | `FIREBASE_PROJECT_ID` | Variable | Sí para imágenes | ID del proyecto Firebase; debe coincidir con `project_id` de la cuenta de servicio. |
-| `GEMINI_TEXT_MODEL` | Variable | No | Por defecto `gemini-3.8-flash`. |
+| `GEMINI_TEXT_MODELS` | Variable | No | Cadena de modelos de texto separados por comas; por defecto 3.6 → 3.8 → Hydrogen → 3.5. |
+| `GEMINI_TEXT_MODEL` | Variable | No | Compatibilidad: si se define, se intenta primero y luego la cadena de respaldo. |
 | `GEMINI_IMAGE_MODEL` | Variable | No | Por defecto `gemini-nano-banana-2.1`. |
 | `GEMINI_MAX_OUTPUT_TOKENS` | Variable | No | Máximo de salida del chat; por defecto 2200. |
 
@@ -37,7 +38,7 @@ Colecciones:
 
 Las reglas de Firestore deben negar escrituras directas del cliente en ambas colecciones. No concedas acceso público a los documentos.
 
-## Diagnóstico
+## Fallback de modelos de texto\n\nEl chat intenta los modelos en este orden predeterminado: `gemini-3.6-flash`, `gemini-3.8-flash`, `gemini-4-hydrogen` y `gemini-3.5-flash`. Si un modelo devuelve un error transitorio, no está disponible (404), agota su cuota (429), presenta un error temporal del servidor o falla por red/timeout, se prueba el siguiente. Errores de clave o permisos (400/401/403) no provocan reintentos inútiles: se activa el modo local. Una sola `GEMINI_API_KEY` se utiliza para todos los modelos; cada modelo debe estar disponible para esa clave y proyecto.\n\n## Diagnóstico
 
 `GET /api/health` devuelve presencia/formato de la clave Gemini, configuración del proyecto y estado de la cuenta de servicio, sin devolver secretos. La verificación final de Firestore y Gemini exige probar el Worker con credenciales reales.
 
