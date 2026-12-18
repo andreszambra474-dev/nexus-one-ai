@@ -90,10 +90,10 @@ async function handleChat(request, env) {
 }
 
 const DEFAULT_TEXT_FALLBACKS = Object.freeze([
-  "gemini-3.6-flash",
   "gemini-3.8-flash",
   "gemini-4-hydrogen",
   "gemini-3.5-flash",
+  "gemini-3.6-flash",
 ]);
 
 function textModelCandidates(env) {
@@ -172,9 +172,9 @@ function handleHealth(env) {
   }
   const checks = [];
   checks.push(key
-    ? (/^AIza[\w-]{30,}$/.test(key)
+    ? ((/^AIza[\w-]{30,}$/.test(key) || key.startsWith("AQ."))
       ? { level: "ok", code: "GEMINI_API_KEY_PRESENT", message: "GEMINI_API_KEY presente con formato válido." }
-      : { level: "error", code: "GEMINI_API_KEY_FORMAT", message: "La clave Gemini no tiene el formato esperado." })
+      : { level: "error", code: "GEMINI_API_KEY_FORMAT", message: "La clave Gemini no tiene un formato reconocido (AIza o AQ.)." })
     : { level: "error", code: "GEMINI_API_KEY_MISSING", message: "Falta el secreto GEMINI_API_KEY del Worker." });
   checks.push(firebase.present && firebase.hasPrivateKey && firebase.projectMatch
     ? { level: "ok", code: "FIREBASE_SERVICE_ACCOUNT_PRESENT", message: "Cuenta de servicio Firebase presente y proyecto coincidente." }
