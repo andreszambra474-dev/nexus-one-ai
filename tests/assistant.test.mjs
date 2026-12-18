@@ -23,7 +23,7 @@ import { tools } from '../public/js/catalog.js';
 import { dataUrlFromImage, demoWelcomeImage, parseDataUrl, requestImage } from '../public/js/image-service.js';
 
 test('Los modelos predeterminados son los modelos Gemini solicitados', () => {
-  assert.equal(DEFAULT_TEXT_MODEL, 'gemini-3.8-flash');
+  assert.equal(DEFAULT_TEXT_MODEL, 'gemini-3.6-flash');
   assert.equal(DEFAULT_IMAGE_MODEL, 'gemini-nano-banana-2.1');
 });
 
@@ -48,6 +48,8 @@ test('La petición al chat incluye la identidad experta y limita la salida', () 
   assert.match(request.systemInstruction.parts[0].text, /NexaOne AI/);
   assert.equal(request.contents[0].role, 'user');
   assert.equal(request.generationConfig.maxOutputTokens, 900);
+  assert.equal('temperature' in request.generationConfig, false);
+  assert.equal('topP' in request.generationConfig, false);
   assert.match(NEXAONE_SYSTEM_PROMPT, /No inventes estadísticas/);
 });
 
