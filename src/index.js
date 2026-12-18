@@ -108,7 +108,7 @@ function textModelCandidates(env) {
 
 function isRetryableGeminiError(error) {
   const message = String(error?.message || error || "");
-  const status = Number(message.match(/GEMINI_HTTP_(\\d{3})/)?.[1] || 0);
+  const status = Number(message.match(/GEMINI_HTTP_(\d{3})/)?.[1] || 0);
   return [404, 408, 409, 429, 500, 502, 503, 504].includes(status)
     || /network|fetch failed|timeout|abort|EMPTY_GEMINI_RESPONSE/i.test(message);
 }
