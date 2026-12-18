@@ -113,8 +113,6 @@ export function buildChatRequest(messages, { maxOutputTokens = 1400, tool = null
       parts: [{ text: m.content }],
     })),
     generationConfig: {
-      temperature: 0.7,
-      topP: 0.9,
       maxOutputTokens,
     },
   };
