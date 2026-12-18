@@ -23,7 +23,7 @@ import { tools } from '../public/js/catalog.js';
 import { dataUrlFromImage, demoWelcomeImage, parseDataUrl, requestImage } from '../public/js/image-service.js';
 
 test('Los modelos predeterminados son los modelos Gemini solicitados', () => {
-  assert.equal(DEFAULT_TEXT_MODEL, 'gemini-3.6-flash');
+  assert.equal(DEFAULT_TEXT_MODEL, 'gemini-3.8-flash');
   assert.equal(DEFAULT_IMAGE_MODEL, 'gemini-nano-banana-2.1');
 });
 
