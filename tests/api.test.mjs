@@ -77,8 +77,8 @@ test('Gemini pasa al siguiente modelo cuando el proveedor devuelve 429', async (
     const payload = await response.json();
     assert.equal(response.status, 200);
     assert.equal(payload.mode, 'gemini');
-    assert.equal(payload.model, 'gemini-3.8-flash');
-    assert.deepEqual(requested, ['gemini-3.6-flash', 'gemini-3.8-flash']);
+    assert.equal(payload.model, 'gemini-4-hydrogen');
+    assert.deepEqual(requested, ['gemini-3.8-flash', 'gemini-4-hydrogen']);
     assert.equal(payload.attemptedModels.length, 2);
   } finally {
     globalThis.fetch = originalFetch;
