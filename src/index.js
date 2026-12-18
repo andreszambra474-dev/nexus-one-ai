@@ -65,7 +65,6 @@ async function handleChat(request, env) {
   if (apiKey && !rateLimit(`chat:${key}`, 40, 60 * 60 * 1000)) {
     return reply({ error: "Límite horario alcanzado. El asistente local sigue disponible en la app." }, 429);
   }
-  const model = env.GEMINI_TEXT_MODEL || DEFAULT_TEXT_MODEL;
   if (!apiKey) {
     return reply({
       mode: "local",
@@ -76,40 +75,84 @@ async function handleChat(request, env) {
   }
 
   try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 30000);
-    let response;
-    try {
-      response = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
-        {
-          method: "POST",
-          signal: controller.signal,
-          headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
-          body: JSON.stringify(buildChatRequest(messages, {
-            maxOutputTokens: Number(env.GEMINI_MAX_OUTPUT_TOKENS) || 2200,
-            tool,
-          })),
-        },
-      );
-    } finally { clearTimeout(timeout); }
-    if (!response.ok) {
-      let detail = "";
-      try { detail = String((await response.json())?.error?.message || "").slice(0, 120); } catch {}
-      throw new Error(`GEMINI_HTTP_${response.status}${detail ? ": " + detail : ""}`);
-    }
-    const text = extractText(await response.json());
-    if (!text) throw new Error("EMPTY_GEMINI_RESPONSE");
-    return reply({ mode: "gemini", model, text });
+    const result = await callGeminiText(messages, tool, env);
+    return reply({ mode: "gemini", model: result.model, text: result.text, attemptedModels: result.attemptedModels });
   } catch (error) {
     return reply({
       mode: "local",
       degraded: true,
       model: "modo-local",
       errorCode: geminiErrorCode(error),
+      attemptedModels: error.attemptedModels || [],
       text: `${friendlyGeminiError(error)}\\n\\n${tool ? localToolReply(tool.id, tool.fields, tool.currency) : localChatReply(messages)}`,
     });
   }
+}
+
+const DEFAULT_TEXT_FALLBACKS = Object.freeze([
+  "gemini-3.6-flash",
+  "gemini-3.8-flash",
+  "gemini-4-hydrogen",
+  "gemini-3.5-flash",
+]);
+
+function textModelCandidates(env) {
+  const configured = String(env.GEMINI_TEXT_MODELS || "")
+    .split(",").map(value => value.trim()).filter(Boolean);
+  const primary = String(env.GEMINI_TEXT_MODEL || "").trim();
+  const requested = configured.length
+    ? configured
+    : [primary || DEFAULT_TEXT_MODEL, ...DEFAULT_TEXT_FALLBACKS];
+  return [...new Set([...requested, ...DEFAULT_TEXT_FALLBACKS])].slice(0, 6);
+}
+
+function isRetryableGeminiError(error) {
+  const message = String(error?.message || error || "");
+  const status = Number(message.match(/GEMINI_HTTP_(\\d{3})/)?.[1] || 0);
+  return [404, 408, 409, 429, 500, 502, 503, 504].includes(status)
+    || /network|fetch failed|timeout|abort|EMPTY_GEMINI_RESPONSE/i.test(message);
+}
+
+async function callGeminiText(messages, tool, env) {
+  const models = textModelCandidates(env);
+  const attemptedModels = [];
+  let lastError = new Error("GEMINI_ERROR");
+  for (const model of models) {
+    attemptedModels.push(model);
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 30000);
+    try {
+      let response;
+      try {
+        response = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+          {
+            method: "POST",
+            signal: controller.signal,
+            headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+            body: JSON.stringify(buildChatRequest(messages, {
+              maxOutputTokens: Number(env.GEMINI_MAX_OUTPUT_TOKENS) || 2200,
+              tool,
+            })),
+          },
+        );
+      } finally { clearTimeout(timeout); }
+      if (!response.ok) {
+        let detail = "";
+        try { detail = String((await response.json())?.error?.message || "").slice(0, 120); } catch {}
+        throw new Error(`GEMINI_HTTP_${response.status}${detail ? ": " + detail : ""}`);
+      }
+      const text = extractText(await response.json());
+      if (!text) throw new Error("EMPTY_GEMINI_RESPONSE");
+      return { model, text, attemptedModels };
+    } catch (error) {
+      clearTimeout(timeout);
+      lastError = error;
+      if (!isRetryableGeminiError(error)) break;
+    }
+  }
+  lastError.attemptedModels = attemptedModels;
+  throw lastError;
 }
 
 function handleHealth(env) {
@@ -139,7 +182,7 @@ function handleHealth(env) {
   checks.push(env.FIREBASE_WEB_API_KEY
     ? { level: "ok", code: "FIREBASE_WEB_API_KEY_PRESENT", message: "Identity Toolkit disponible para validar cuentas deshabilitadas y tokens revocados." }
     : { level: "error", code: "FIREBASE_WEB_API_KEY_MISSING", message: "Configura FIREBASE_WEB_API_KEY para verificar el estado de las cuentas Firebase." });
-  checks.push({ level: "info", code: "MODELS", message: `Texto: ${env.GEMINI_TEXT_MODEL || DEFAULT_TEXT_MODEL} · Imagen: ${env.GEMINI_IMAGE_MODEL || DEFAULT_IMAGE_MODEL}` });
+  checks.push({ level: "info", code: "MODELS", message: `Texto (fallback): ${textModelCandidates(env).join(" → ")} · Imagen: ${env.GEMINI_IMAGE_MODEL || DEFAULT_IMAGE_MODEL}` });
   return reply({
     ok: checks.every(item => item.level !== "error"),
     environment: "cloudflare-workers",
@@ -148,7 +191,7 @@ function handleHealth(env) {
     geminiKey: { present: Boolean(key), plausible: Boolean(key && /^AIza[\w-]{30,}$/.test(key)) },
     firebaseAdmin: firebase,
     models: {
-      text: env.GEMINI_TEXT_MODEL || DEFAULT_TEXT_MODEL,
+      text: textModelCandidates(env),
       image: env.GEMINI_IMAGE_MODEL || DEFAULT_IMAGE_MODEL,
     },
     checks,
