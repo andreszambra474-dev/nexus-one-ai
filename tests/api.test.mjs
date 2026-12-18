@@ -55,3 +55,55 @@ test('Cloudflare Worker serves static assets and the local chat fallback', async
   assert.equal(image.status, 503);
   assert.equal((await image.json()).code, 'IMAGE_SERVICE_NOT_CONFIGURED');
 });
+
+
+test('Gemini pasa al siguiente modelo cuando el proveedor devuelve 429', async () => {
+  const originalFetch = globalThis.fetch;
+  const requested = [];
+  globalThis.fetch = async url => {
+    const match = String(url).match(/models\/([^:]+):generateContent/);
+    requested.push(decodeURIComponent(match?.[1] || ''));
+    if (requested.length === 1) return new Response(JSON.stringify({ error: { message: 'quota exceeded' } }), { status: 429 });
+    return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: 'Respuesta del segundo modelo' }] } }] }), {
+      status: 200, headers: { 'content-type': 'application/json' },
+    });
+  };
+  try {
+    const response = await worker.fetch(new Request('https://nexaone.test/api/chat', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ messages: [{ role: 'user', content: 'Prueba de fallback' }] }),
+    }), { ...env, GEMINI_API_KEY: 'AIza' + 'a'.repeat(35) });
+    const payload = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(payload.mode, 'gemini');
+    assert.equal(payload.model, 'gemini-3.8-flash');
+    assert.deepEqual(requested, ['gemini-3.6-flash', 'gemini-3.8-flash']);
+    assert.equal(payload.attemptedModels.length, 2);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('Gemini no reintenta en otros modelos cuando la clave devuelve 403', async () => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls += 1;
+    return new Response(JSON.stringify({ error: { message: 'permission denied' } }), { status: 403 });
+  };
+  try {
+    const response = await worker.fetch(new Request('https://nexaone.test/api/chat', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ messages: [{ role: 'user', content: 'Prueba de error permanente' }] }),
+    }), { ...env, GEMINI_API_KEY: 'AIza' + 'a'.repeat(35) });
+    const payload = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(payload.mode, 'local');
+    assert.equal(payload.errorCode, '403');
+    assert.equal(calls, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
