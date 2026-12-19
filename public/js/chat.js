@@ -324,7 +324,8 @@ function wire() {
   window.addEventListener('nexaone:auth', event => {
     auth = event.detail;
     const signed = Boolean(auth);
-    $('chatAuth').textContent = signed ? (auth.google ? 'Google verificado' : 'Sesión activa') : 'Modo invitado';
+    const authLabel = $('chatAuth');
+    if (authLabel) authLabel.textContent = signed ? (auth.google ? 'Google verificado' : 'Sesión activa') : 'Modo invitado';
     if (signed && !localStorage.getItem(`nexaone-welcome-seen-${auth.uid}`)) {
       localStorage.setItem(`nexaone-welcome-seen-${auth.uid}`, '1');
       maybeWelcome(auth);
