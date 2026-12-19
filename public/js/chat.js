@@ -18,7 +18,9 @@ let history = [];
 let auth = null;
 let busy = false;
 let pendingImage = null;
-let mode = 'local';
+let mode = 'unknown';
+let recognition = null;
+let voiceDraft = '';
 const welcomeInFlight = new Set();
 
 function load() {
@@ -45,7 +47,7 @@ function render() {
   if (!history.length) {
     const empty = document.createElement('p');
     empty.className = 'chat-empty';
-    empty.textContent = 'Hola, soy NexaOne AI. Pregúntame por guiones, prompts, textos o investigaciones. Estoy disponible 24/7.';
+    empty.textContent = 'Hola, soy NexaOne AI. ¿Qué te gustaría hacer hoy? Puedes escribirme o dictar tu mensaje.';
     log.append(empty);
   }
   for (const item of history) {
@@ -155,7 +157,7 @@ async function send() {
         try { payload = await response.json(); } catch { /* handled below */ }
       } catch {
         push('assistant', `${localChatReply(contextMessages())}\n\nNota: el servidor de desarrollo no respondió; esta respuesta es local.`);
-        setMode('local');
+        setMode('unknown');
         setStatus('Respuesta local.');
         return;
       }
@@ -252,27 +254,40 @@ function wire() {
     send();
   });
   $('chatAttach')?.addEventListener('click', () => $('chatImageInput')?.click());
+  const voiceControls = $('chatVoiceControls');
+  const finishVoice = (cancel = false) => {
+    if (cancel && recognition) { try { recognition.abort(); } catch {} }
+    if (cancel && $('chatInput')) $('chatInput').value = voiceDraft;
+    recognition = null;
+    if (voiceControls) voiceControls.hidden = true;
+    if ($('chatMic')) $('chatMic').hidden = false;
+    if ($('chatInput')) $('chatInput').disabled = false;
+    if (!cancel) { $('chatInput')?.focus(); setStatus(''); }
+  };
   $('chatMic')?.addEventListener('click', () => {
     const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!Speech) { setStatus('El dictado por voz no está disponible en este navegador. Puedes usar el micrófono del teclado.', true); return; }
-    const recognition = new Speech();
-    recognition.lang = document.documentElement.lang?.startsWith('en') ? 'en-US' : 'es-EC';
-    recognition.interimResults = false;
+    if (!Speech) { setStatus('El dictado por voz no está disponible en este navegador.', true); return; }
+    voiceDraft = $('chatInput')?.value || '';
+    recognition = new Speech();
+    recognition.lang = 'es-EC';
+    recognition.interimResults = true;
+    recognition.continuous = true;
     recognition.maxAlternatives = 1;
-    setStatus('Escuchando… Habla ahora.');
     recognition.onresult = event => {
-      const transcript = event.results?.[0]?.[0]?.transcript || '';
-      const input = $('chatInput');
-      if (input && transcript) {
-        input.value = [input.value.trim(), transcript].filter(Boolean).join(' ');
-        input.focus();
-        setStatus('Dictado listo. Revisa el texto y pulsa Enviar.');
-      }
+      let transcript = '';
+      for (let i = 0; i < event.results.length; i++) transcript += event.results[i][0]?.transcript || '';
+      if ($('chatInput')) $('chatInput').value = [voiceDraft.trim(), transcript.trim()].filter(Boolean).join(' ');
     };
-    recognition.onerror = () => setStatus('No se pudo completar el dictado. Revisa el permiso del micrófono.', true);
-    recognition.onend = () => { if ($('chatStatus')?.textContent === 'Escuchando… Habla ahora.') setStatus('Dictado finalizado.'); };
-    try { recognition.start(); } catch { setStatus('No se pudo iniciar el micrófono.', true); }
+    recognition.onerror = () => { setStatus('No se pudo acceder al micrófono. Revisa el permiso del navegador.', true); finishVoice(true); };
+    recognition.onend = () => { if (recognition) finishVoice(false); };
+    if (voiceControls) voiceControls.hidden = false;
+    $('chatMic').hidden = true;
+    $('chatInput').disabled = true;
+    setStatus('');
+    try { recognition.start(); } catch { finishVoice(true); setStatus('No se pudo iniciar el micrófono.', true); }
   });
+  $('chatVoiceCancel')?.addEventListener('click', () => finishVoice(true));
+  $('chatVoiceStop')?.addEventListener('click', () => { if (recognition) recognition.stop(); });
   $('chatImageInput')?.addEventListener('change', event => {
     const file = event.target.files?.[0];
     if (!file) return;
