@@ -100,7 +100,9 @@
 <button id="imageTabEdit" class="soft" type="button">Editar imagen</button>
 <button id="imageTabWelcome" class="soft" type="button">Imagen de bienvenida</button>
 </div>
-<p class="muted">Cuenta verificada requerida. Una sola imagen de bienvenida por cuenta verificada con Google; las demás generaciones usan créditos del servidor.</p>
+<p class="muted">Generación mediante Gemini o FLUX de Cloudflare. Requiere cuenta verificada y créditos del servidor.</p>
+<label for="imageProvider">Modelo de imagen</label>
+<select id="imageProvider"><option value="flux-1">FLUX.1 Schnell · rápido</option><option value="flux-2">FLUX.2 Klein 9B · generación y edición</option><option value="gemini">Gemini Nano Banana · generación y edición</option></select>
 <label for="imagePrompt">Describe tu imagen o el cambio que deseas</label>
 <textarea id="imagePrompt" maxlength="2000" style="min-height:120px" placeholder="Retrato profesional de una creadora digital, iluminación de estudio"></textarea>
 <div id="imageEditorRow" hidden>
