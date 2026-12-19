@@ -75,8 +75,9 @@ async function handleChat(request, env) {
   }
 
   try {
-    const result = await callGeminiText(messages, tool, env);
-    return reply({ mode: "gemini", model: result.model, text: result.text, attemptedModels: result.attemptedModels });
+    const modelTier = body.modelTier === "lite" ? "lite" : "standard";
+    const result = await callGeminiText(messages, tool, env, modelTier);
+    return reply({ mode: "gemini", tier: modelTier, model: result.model, text: result.text, attemptedModels: result.attemptedModels, usage: result.usage });
   } catch (error) {
     return reply({
       mode: "local",
@@ -90,20 +91,27 @@ async function handleChat(request, env) {
 }
 
 const DEFAULT_TEXT_FALLBACKS = Object.freeze([
-  "gemini-3.8-flash",
-  "gemini-4-hydrogen",
   "gemini-3.5-flash",
   "gemini-3.6-flash",
+  "gemini-3.8-flash",
+  "gemini-4-hydrogen",
+]);
+const LITE_TEXT_MODELS = Object.freeze([
+  "gemini-3.5-flash-lite",
+  "gemini-3.1-flash-lite",
 ]);
 
-function textModelCandidates(env) {
+function textModelCandidates(env, tier = "standard") {
   const configured = String(env.GEMINI_TEXT_MODELS || "")
     .split(",").map(value => value.trim()).filter(Boolean);
   const primary = String(env.GEMINI_TEXT_MODEL || "").trim();
-  const requested = configured.length
+  const standard = configured.length
     ? configured
-    : [primary || DEFAULT_TEXT_MODEL, ...DEFAULT_TEXT_FALLBACKS];
-  return [...new Set([...requested, ...DEFAULT_TEXT_FALLBACKS])].slice(0, 6);
+    : [...(primary ? [primary] : []), ...DEFAULT_TEXT_FALLBACKS];
+  const requested = tier === "lite"
+    ? [...LITE_TEXT_MODELS, ...standard]
+    : standard;
+  return [...new Set(requested)].slice(0, 6);
 }
 
 function isRetryableGeminiError(error) {
@@ -113,8 +121,8 @@ function isRetryableGeminiError(error) {
     || /network|fetch failed|timeout|abort|EMPTY_GEMINI_RESPONSE/i.test(message);
 }
 
-async function callGeminiText(messages, tool, env) {
-  const models = textModelCandidates(env);
+async function callGeminiText(messages, tool, env, tier = "standard") {
+  const models = textModelCandidates(env, tier);
   const attemptedModels = [];
   let lastError = new Error("GEMINI_ERROR");
   for (const model of models) {
@@ -142,9 +150,17 @@ async function callGeminiText(messages, tool, env) {
         try { detail = String((await response.json())?.error?.message || "").slice(0, 120); } catch {}
         throw new Error(`GEMINI_HTTP_${response.status}${detail ? ": " + detail : ""}`);
       }
-      const text = extractText(await response.json());
+      const payload = await response.json();
+      const text = extractText(payload);
       if (!text) throw new Error("EMPTY_GEMINI_RESPONSE");
-      return { model, text, attemptedModels };
+      return {
+        model, text, attemptedModels,
+        usage: {
+          promptTokens: Number(payload.usageMetadata?.promptTokenCount || 0),
+          outputTokens: Number(payload.usageMetadata?.candidatesTokenCount || 0),
+          totalTokens: Number(payload.usageMetadata?.totalTokenCount || 0),
+        },
+      };
     } catch (error) {
       clearTimeout(timeout);
       lastError = error;
