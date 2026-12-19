@@ -187,3 +187,32 @@ body.chat-open>header,body.chat-open>.shell,body.chat-open>.bottom,body.chat-ope
 @media(max-width:480px){.chat-log{padding:18px 14px}.chat-composer-wrap{padding:8px 10px 12px}.chat-quick{justify-content:flex-start;flex-wrap:nowrap;overflow-x:auto}.chat-fab{right:14px;bottom:calc(82px + env(safe-area-inset-bottom))}}
 
 .chat-tier-label{display:inline-block;margin:5px 5px 0 0;font-size:10px;color:var(--muted)}#chatTier{display:inline-block;width:auto;max-width:190px;margin-top:4px;padding:5px 8px;border-radius:9px;font-size:11px;background:var(--input);color:var(--text);border:1px solid var(--border)}
+
+
+/* Premium: tarjetas de dimensiones uniformes y sin desbordamiento horizontal. */
+#plans.plans-grid{display:grid;width:100%;grid-template-columns:repeat(4,minmax(0,1fr));align-items:stretch;gap:12px}
+#plans .plan{display:flex;flex-direction:column;min-width:0;min-height:220px;height:100%;margin:0;padding:16px;overflow-wrap:anywhere}
+#plans .plan h3{margin:3px 0 10px}
+#plans .plan h2{margin:0 0 12px;font-size:clamp(17px,2vw,21px);overflow-wrap:anywhere}
+#plans .plan p{margin:0 0 12px;line-height:1.5}
+#plans .plan-status{display:block;margin-top:auto;padding:8px 10px;border:1px solid var(--border);border-radius:9px;background:var(--notice);color:var(--muted);font-size:12px;line-height:1.35;text-align:center;white-space:normal;overflow-wrap:anywhere}
+#plans .plan-ultra{grid-column:2/span 2;width:100%;max-width:360px;justify-self:center}
+#premium{min-width:0;width:100%;max-width:100%}
+#premium>.panel,#premium #plans{min-width:0;max-width:100%}
+body{overflow-x:hidden}
+
+/* Barra inferior: siete destinos visibles, con etiquetas legibles en varias líneas. */
+.bottom{display:flex;justify-content:space-between;align-items:stretch;gap:2px;overflow:hidden;padding:7px 5px calc(7px + env(safe-area-inset-bottom));min-height:66px}
+.bottom button{display:flex;flex:1 1 0;flex-direction:column;justify-content:center;align-items:center;gap:3px;min-width:0;max-width:none;padding:4px 1px;font-size:19px;line-height:1;color:var(--muted);white-space:normal;overflow-wrap:anywhere}
+.bottom button span:first-child{font-size:18px;line-height:1}
+.bottom button span:last-child{display:block;max-width:100%;font-size:clamp(8px,2.25vw,10px);line-height:1.1;text-align:center;overflow-wrap:anywhere}
+.bottom button.on{color:var(--accent)}
+@media(max-width:650px){
+ #plans.plans-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+ #plans .plan{min-height:215px;padding:13px}
+ #plans .plan-ultra{grid-column:1/-1;width:calc(50% - 5px);max-width:230px}
+}
+@media(min-width:900px){
+ #plans.plans-grid{gap:16px}
+ #plans .plan-ultra{grid-column:2/span 2}
+}
