@@ -7,7 +7,7 @@ export class ImageApiError extends Error {
   }
 }
 
-export async function requestImage({ prompt = '', purpose = 'image', image = null, token = '', name = '' } = {}) {
+export async function requestImage({ prompt = '', purpose = 'image', image = null, token = '', name = '', provider = 'gemini', fluxModel = 'flux-1' } = {}) {
   const headers = { 'content-type': 'application/json' };
   if (token) headers.authorization = `Bearer ${token}`;
   let response;
@@ -18,6 +18,8 @@ export async function requestImage({ prompt = '', purpose = 'image', image = nul
       body: JSON.stringify({
         prompt,
         purpose,
+        provider,
+        fluxModel,
         name,
         image,
         devUid: purpose === 'welcome' ? `local-${name || 'nexaone'}` : undefined,
