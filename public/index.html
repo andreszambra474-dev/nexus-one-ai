@@ -15,7 +15,7 @@
 <body>
 <header>
 <div>
-<div class="brand">✦ NexaOne AI <small style="font-size:10px;color:#adc0d8">STUDIO · v0.11</small>
+<div class="brand">✦ NexaOne AI
 </div>
 <div class="muted">Crea · Organiza · Crece</div>
 </div>
@@ -31,7 +31,7 @@
 <div class="stats">
 <span class="pill" id="countTools">
 </span>
-<span class="pill">✦ Chat AI + Gemini + modo local</span>
+
 <span class="pill">🌎 Interfaz en español</span>
 </div>
 </div>
@@ -41,7 +41,7 @@
 <div class="panel">
 <h3>¿Qué hay de nuevo?</h3>
 <p>24 herramientas, asistente conversacional, guiones estructurados, prompts de imagen y video, investigación guiada, proyectos locales y planes en vista previa.</p>
-<div class="notice">El chat funciona siempre: usa Gemini cuando el servidor tiene API key y responde en modo local cuando no la tiene. Las imágenes reales y la edición requieren configuración del servidor; los prompts funcionan sin ella. No hay cobros activos.</div>
+<div class="notice">El asistente y las herramientas de IA se conectan al servicio NexaOne. Las funciones que requieran configuración del servidor se habilitarán al completar la conexión.</div>
 </div>
 </section>
 <section id="tools" class="section">
@@ -135,7 +135,7 @@
 <p>Consulta: 1 crédito · Guion o prompt: 2 · Auditoría: 3 · Imagen o edición: 10.</p>
 <p>
 <b>Regla de imágenes:</b> una sola imagen promocional por cuenta verificada, nunca una diaria. Las demás requieren suscripción, créditos y cupo mensual.</p>
-<div class="notice">Este es el catálogo de precios, NO una billetera real. No hay imágenes, pagos ni descuentos seguros de créditos habilitados hasta integrar un backend y presupuesto de API.</div>
+<div class="notice">Este es el catálogo de precios, NO una billetera real. Las funciones de pago y créditos todavía no están activas.</div>
 </div>
 <p class="muted">Precios propuestos en USD; ninguna compra está habilitada.</p>
 <div class="row" id="plans">
@@ -241,7 +241,7 @@
 </div>
 <div class="panel">
 <h3>✦ Motor de IA · Gemini</h3>
-<p class="muted">Las 24 herramientas y el chat usan <code>/api/chat</code>. La clave Gemini se lee solo en el servidor (Netlify), nunca en el navegador. Si no está configurada, verás resultados locales identificados como tales.</p>
+<p class="muted">Las 24 herramientas y el chat usan <code>/api/chat</code>. La clave Gemini se lee solo en el servidor de Cloudflare Workers, nunca en el navegador. Si no está configurada, verás resultados locales identificados como tales.</p>
 <div class="row">
 <button class="soft gold" id="checkServerAI" type="button">Diagnosticar servidor</button>
 <button class="soft" id="testGemini" type="button">Probar conexión IA</button>
@@ -270,28 +270,32 @@
 </div>
 </section>
 </main>
-<div id="chatDock">
 <section id="chatPanel" class="chat-panel" hidden aria-label="Asistente NexaOne AI">
 <header class="chat-head">
-<div><strong>✦ NexaOne AI</strong><span id="chatMode" class="chat-mode">Asistente local · 24/7</span></div>
-<div><span id="chatAuth" class="chat-auth">Modo invitado</span><button id="chatClose" class="chat-icon" type="button" aria-label="Cerrar chat">×</button></div>
+<button id="chatClose" class="chat-icon chat-back" type="button" aria-label="Cerrar chat">×</button>
+<div class="chat-title"><strong>✦ NexaOne AI</strong><span>¿En qué puedo ayudarte?</span></div>
+<button id="chatClear" class="chat-icon" type="button" title="Nuevo chat" aria-label="Nuevo chat">＋</button>
 </header>
 <div id="chatLog" class="chat-log" role="log" aria-live="polite"></div>
 <div id="chatQuick" class="chat-quick"></div>
-<p id="chatStatus" class="chat-status" role="status" aria-live="polite">El asistente está listo.</p>
+<p id="chatStatus" class="chat-status" role="status" aria-live="polite"></p>
 <div id="chatAttachmentChip" class="chat-chip" hidden>Imagen adjunta lista</div>
+<div class="chat-composer-wrap">
+<div id="chatVoiceControls" class="chat-voice-controls" hidden>
+<span id="chatVoiceLabel">Escuchando…</span>
+<button id="chatVoiceCancel" class="chat-voice-cancel" type="button" aria-label="Cancelar dictado">×</button>
+<button id="chatVoiceStop" class="chat-voice-stop" type="button" aria-label="Terminar dictado">■</button>
+</div>
 <div class="chat-composer">
 <input id="chatImageInput" class="hidden" type="file" accept="image/png,image/jpeg,image/webp">
-<button id="chatAttach" class="chat-icon" type="button" title="Adjuntar imagen para editar" aria-label="Adjuntar imagen">🖼️</button>
-<button id="chatMic" class="chat-icon" type="button" title="Dictar mensaje" aria-label="Dictar mensaje">🎙️</button>
-<textarea id="chatInput" rows="2" maxlength="6000" placeholder="Pregúntame por guiones, prompts, textos o investigaciones…"></textarea>
-<button id="chatSend" class="soft gold" type="button">Enviar</button>
-<button id="chatClear" class="chat-icon" type="button" title="Borrar historial" aria-label="Borrar historial">⌫</button>
+<button id="chatAttach" class="chat-icon" type="button" title="Adjuntar imagen" aria-label="Adjuntar imagen">＋</button>
+<button id="chatMic" class="chat-icon" type="button" title="Dictar mensaje" aria-label="Dictar mensaje">⌁</button>
+<textarea id="chatInput" rows="1" maxlength="6000" placeholder="Escribe un mensaje…" aria-label="Escribe un mensaje"></textarea>
+<button id="chatSend" class="chat-send" type="button" aria-label="Enviar mensaje">↑</button>
+</div>
 </div>
 </section>
-<button id="chatFab" class="chat-fab" type="button" aria-expanded="false" aria-controls="chatPanel">✦ Nexa AI <span class="chat-dot"></span></button>
-</div>
-<nav class="bottom">
+<button id="chatFab" class="chat-fab" type="button" aria-expanded="false" aria-controls="chatPanel" aria-label="Abrir Nexa AI">✦</button><nav class="bottom">
 <button id="bhome" class="on" onclick="go('home')">⌂<br>Inicio</button>
 <button id="btools" onclick="go('tools')">▦<br>Herramientas</button>
 <button id="bimages" onclick="go('images')">▧<br>Imágenes</button><button id="bchat" onclick="openChat()">✦<br>Asistente</button><button id="bprojects" onclick="go('projects')">▤<br>Proyectos</button>
