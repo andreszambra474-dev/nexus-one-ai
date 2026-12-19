@@ -239,6 +239,31 @@ async function callGeminiImage(prompt, image, env) {
   } finally { clearTimeout(timeout); }
 }
 
+async function callFluxImage(prompt, image, env, modelName) {
+  if (!env.AI?.run) throw new Error("FLUX_BINDING_NOT_CONFIGURED");
+  const model = modelName === "flux-2" ? "@cf/black-forest-labs/flux-2-klein-9b" : "@cf/black-forest-labs/flux-1-schnell";
+  let result;
+  if (modelName === "flux-2") {
+    const form = new FormData();
+    form.append("prompt", prompt);
+    form.append("width", "1024");
+    form.append("height", "1024");
+    if (image?.data) {
+      const bytes = Uint8Array.from(atob(image.data), char => char.charCodeAt(0));
+      form.append("input_image_0", new Blob([bytes], { type: image.mimeType || "image/png" }), "reference.png");
+    }
+    const encoded = new Response(form);
+    result = await env.AI.run(model, {
+      multipart: { body: encoded.body, contentType: encoded.headers.get("content-type") },
+    });
+  } else {
+    if (image) throw new Error("FLUX1_EDIT_UNSUPPORTED");
+    result = await env.AI.run(model, { prompt, steps: 4 });
+  }
+  if (!result?.image) throw new Error("FLUX_EMPTY_IMAGE");
+  return { data: result.image, mimeType: "image/jpeg", model };
+}
+
 async function handleImage(request, env) {
   if (request.method !== "POST") return reply({ error: "Método no permitido." }, 405);
   if (!env.GEMINI_API_KEY) return reply({
@@ -249,6 +274,8 @@ async function handleImage(request, env) {
   try { body = await request.json(); } catch { return reply({ error: "JSON no válido." }, 400); }
 
   const purpose = ["welcome", "image", "edit"].includes(body.purpose) ? body.purpose : "image";
+  const imageProvider = body.provider === "flux" && purpose !== "welcome" ? "flux" : "gemini";
+  const fluxModel = body.fluxModel === "flux-2" ? "flux-2" : "flux-1";
   const token = (request.headers.get("authorization") || "").match(/^Bearer (.+)$/i)?.[1] || "";
   let identity;
   try { identity = await verifyFirebaseToken(token, env); }
@@ -297,9 +324,11 @@ async function handleImage(request, env) {
   }
 
   try {
-    const generated = await callGeminiImage(prompt, image, env);
+    const generated = imageProvider === "flux"
+      ? await callFluxImage(prompt, image, env, fluxModel)
+      : await callGeminiImage(prompt, image, env);
     await completeImageJob(env, reservation, purpose);
-    return reply({ jobId, purpose, mimeType: generated.mimeType, imageBase64: generated.data });
+    return reply({ jobId, purpose, provider: imageProvider, model: generated.model || env.GEMINI_IMAGE_MODEL || DEFAULT_IMAGE_MODEL, mimeType: generated.mimeType, imageBase64: generated.data });
   } catch (error) {
     console.error("IMAGE_GENERATION_FAILURE", jobId, String(error?.message || "").slice(0, 100));
     try { await refundImageJob(env, reservation); }
