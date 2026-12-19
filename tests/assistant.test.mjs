@@ -51,6 +51,8 @@ test('La petición al chat incluye la identidad experta y limita la salida', () 
   assert.equal('temperature' in request.generationConfig, false);
   assert.equal('topP' in request.generationConfig, false);
   assert.match(NEXAONE_SYSTEM_PROMPT, /No inventes estadísticas/);
+  assert.match(NEXAONE_SYSTEM_PROMPT, /Si pide una sola palabra, responde solo esa palabra/);
+  assert.match(NEXAONE_SYSTEM_PROMPT, /diagramas/);
 });
 
 test('La respuesta local distingue guiones, prompts de video, imágenes e investigación', () => {
