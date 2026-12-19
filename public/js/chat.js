@@ -152,7 +152,7 @@ async function send() {
         response = await fetch('/api/chat', {
           method: 'POST',
           headers: { 'content-type': 'application/json', authorization: `Bearer ${await getToken()}` },
-          body: JSON.stringify({ messages: contextMessages() }),
+          body: JSON.stringify({ messages: contextMessages(), modelTier: $("chatTier")?.value || "standard" }),
         });
         try { payload = await response.json(); } catch { /* handled below */ }
       } catch {
