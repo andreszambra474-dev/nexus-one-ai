@@ -140,7 +140,7 @@
 <div class="notice">Este es el catálogo de precios, NO una billetera real. Las funciones de pago y créditos todavía no están activas.</div>
 </div>
 <p class="muted">Precios propuestos en USD; ninguna compra está habilitada.</p>
-<div class="row" id="plans">
+<div class="plans-grid" id="plans">
 </div>
 <div class="panel">
 <h3>Pasarela de pagos</h3>
@@ -297,12 +297,14 @@
 </div>
 </div>
 </section>
-<button id="chatFab" class="chat-fab" type="button" aria-expanded="false" aria-controls="chatPanel" aria-label="Abrir Nexa AI">✦</button><nav class="bottom">
-<button id="bhome" class="on" onclick="go('home')">⌂<br>Inicio</button>
-<button id="btools" onclick="go('tools')">▦<br>Herramientas</button>
-<button id="bimages" onclick="go('images')">▧<br>Imágenes</button><button id="bchat" onclick="openChat()">✦<br>Asistente</button><button id="bprojects" onclick="go('projects')">▤<br>Proyectos</button>
-<button id="bpremium" onclick="go('premium')">✦<br>Premium</button>
-<button id="bprofile" onclick="go('profile')">◉<br>Perfil</button>
+<button id="chatFab" class="chat-fab" type="button" aria-expanded="false" aria-controls="chatPanel" aria-label="Abrir Nexa AI">✦</button><nav class="bottom" aria-label="Navegación principal">
+<button id="bhome" class="on" onclick="go('home')"><span aria-hidden="true">⌂</span><span>Inicio</span></button>
+<button id="btools" onclick="go('tools')"><span aria-hidden="true">▦</span><span>Herramientas</span></button>
+<button id="bimages" onclick="go('images')"><span aria-hidden="true">▧</span><span>Imágenes</span></button>
+<button id="bchat" onclick="openChat()"><span aria-hidden="true">✦</span><span>Asistente</span></button>
+<button id="bprojects" onclick="go('projects')"><span aria-hidden="true">▤</span><span>Proyectos</span></button>
+<button id="bpremium" onclick="go('premium')"><span aria-hidden="true">✦</span><span>Premium</span></button>
+<button id="bprofile" onclick="go('profile')"><span aria-hidden="true">◉</span><span>Perfil</span></button>
 </nav>
 <script type="module" src="js/app.js">
 </script>
