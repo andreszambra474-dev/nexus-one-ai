@@ -76,11 +76,10 @@ async function serverGenerate(test = false) {
     let payload = {};
     try { payload = await response.json(); } catch { /* handled below */ }
     if (!response.ok) throw new Error(payload.error || `HTTP ${response.status}`);
+    if (payload.mode !== 'gemini') throw new Error('GEMINI_API_KEY no está configurada en los secretos del Worker de Cloudflare.');
     if (test) {
-      say(payload.mode === 'gemini'
-        ? `Prueba correcta con Gemini: ${String(payload.text).slice(0, 100)}`
-        : 'Prueba correcta en modo local. Configura GEMINI_API_KEY en Cloudflare Workers para activar Gemini.');
-      log(`motor=${payload.mode || 'local'} modelo=${payload.model || 'n/a'}`);
+      say(`Conexión correcta con Gemini: ${String(payload.text).slice(0, 100)}`);
+      log(`motor=gemini modelo=${payload.model || 'n/a'}`);
       return;
     }
     if (window.nexaAIContext?.()?.tool?.[0] !== target.tool[0]) {
@@ -93,9 +92,7 @@ async function serverGenerate(test = false) {
     if (payload.mode === 'gemini') {
       say(`Contenido generado con Gemini. Revísalo antes de guardar. ${firstLine}`);
     } else if (payload.degraded) {
-      say(`Gemini falló (${payload.errorCode || 'error'}). Se entregó una alternativa local: ${firstLine}`);
-    } else {
-      say(`Modo local: configura GEMINI_API_KEY en Cloudflare Workers para usar Gemini. ${firstLine}`);
+      say(`Gemini no respondió (${payload.errorCode || 'error'}). No se guardó una respuesta local como si fuera de IA.`);
     }
     log(`motor=${payload.mode || 'local'} modelo=${payload.model || 'n/a'} código=${payload.errorCode || '-'} nota=${payload.note || '-'}`);
   } catch (error) {
