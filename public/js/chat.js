@@ -108,7 +108,7 @@ function setStatus(text, error = false) {
 function setMode(next) {
   mode = next;
   const el = $('chatMode');
-  if (el) el.textContent = next === 'gemini' ? 'Gemini activo' : 'Asistente local · 24/7';
+  if (el) el.textContent = '';
 }
 async function getToken() {
   try { return await (auth?.getToken?.() || window.nexaOneAuth?.getToken?.() || (async () => '')()); }
@@ -162,14 +162,20 @@ async function send() {
         return;
       }
       if (!response.ok) {
-        push('assistant', `Modo local: ${payload.error || 'No se pudo consultar Gemini.'}\n\n${localChatReply(contextMessages())}`);
-        setMode('local');
-        setStatus('Respuesta local.');
+        push('assistant', 'No pude completar tu solicitud. El servicio respondió con un error: ' + (payload.error || 'HTTP ' + response.status) + '.');
+        setMode('unknown');
+        setStatus('Servicio temporalmente no disponible.');
         return;
       }
-      setMode(payload.mode || 'local');
+      if (payload.mode !== 'gemini') {
+        push('assistant', 'El servicio de IA todavía no está conectado. No voy a mostrarte una respuesta local como si fuera Gemini. Falta configurar GEMINI_API_KEY como secreto del Worker de Cloudflare.');
+        setMode('unknown');
+        setStatus('Servicio de IA pendiente de configuración.');
+        return;
+      }
+      setMode('gemini');
       push('assistant', payload.text || 'No obtuve una respuesta. Inténtalo de nuevo.');
-      setStatus(payload.mode === 'gemini' ? 'Respuesta generada con Gemini.' : 'Respuesta local.');
+      setStatus('');
     }
   } catch (error) {
     const message = safeError(error.message || error);
@@ -231,12 +237,14 @@ function openChat() {
   const panel = $('chatPanel');
   if (!panel) return;
   panel.hidden = false;
+  document.body.classList.add('chat-open');
   if ($('chatFab')) $('chatFab').setAttribute('aria-expanded', 'true');
   if ($('chatInput')) $('chatInput').focus();
 }
 function closeChat() {
   const panel = $('chatPanel');
   if (panel) panel.hidden = true;
+  document.body.classList.remove('chat-open');
   if ($('chatFab')) $('chatFab').setAttribute('aria-expanded', 'false');
 }
 function wire() {
