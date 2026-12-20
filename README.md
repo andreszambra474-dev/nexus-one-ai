@@ -1,6 +1,6 @@
 # Nexa One AI
 
-Aplicación web móvil con 24 herramientas, chat con Gemini, generación y edición de imágenes, autenticación Firebase y control de créditos en Firestore.
+Aplicación web móvil con 24 herramientas, chat de texto Gemini, generación/edición de imágenes con FLUX en Cloudflare Workers AI, autenticación Firebase y control de uso en Firestore.
 
 ## Arquitectura
 
@@ -9,7 +9,8 @@ Aplicación web móvil con 24 herramientas, chat con Gemini, generación y edici
 - Configuración de despliegue: `wrangler.jsonc`.
 - Autenticación: Firebase Authentication; el Worker verifica los ID tokens.
 - Créditos y trabajos: Firestore REST desde el Worker, usando una cuenta de servicio guardada como secreto.
-- IA: Gemini API llamada desde el Worker. Las claves privadas nunca se envían al navegador.
+- IA de texto: Gemini API llamada desde el Worker. La clave privada nunca se envía al navegador.
+- Imágenes: FLUX.1 Schnell para generación rápida y FLUX.2 Klein 9B para generación y edición, invocados con el binding `AI` nativo de Cloudflare Workers AI. No se requiere una clave API de OpenAI ni de FLUX.
 
 ## Desarrollo y pruebas
 
@@ -41,7 +42,7 @@ Configura las variables y secretos indicados en [docs/IMAGE_SERVER_SETUP.md](doc
 | Ruta | Función |
 | --- | --- |
 | `POST /api/chat` | Chat y generación de contenido para las 24 herramientas; fallback secuencial entre cuatro modelos Gemini y modo local. |
-| `POST /api/generate-image` | Generación, edición y bienvenida; exige sesión Firebase verificada y reserva de créditos. |
+| `POST /api/generate-image` | Generación, edición y bienvenida con FLUX.1 Schnell / FLUX.2 Klein 9B; exige sesión Firebase verificada y reserva de uso. |
 | `GET /api/health` | Diagnóstico de configuración sin exponer secretos. |
 
 ## Estado
