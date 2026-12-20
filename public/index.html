@@ -93,16 +93,16 @@
 </div>
 </section>
 <section id="images" class="section">
-<h2>Estudio de imágenes IA · Gemini</h2>
+<h2>Estudio de imágenes IA · GPT Image</h2>
 <div class="panel">
 <div class="nav" id="imageTabs">
 <button id="imageTabGenerate" class="soft gold" type="button">Generar imagen</button>
 <button id="imageTabEdit" class="soft" type="button">Editar imagen</button>
 <button id="imageTabWelcome" class="soft" type="button">Imagen de bienvenida</button>
 </div>
-<p class="muted">Generación mediante Gemini o FLUX de Cloudflare. Requiere cuenta verificada y créditos del servidor.</p>
+<p class="muted">Generación y edición con GPT Image. También puedes elegir Gemini o FLUX cuando estén configurados. Requiere cuenta verificada y créditos del servidor.</p>
 <label for="imageProvider">Modelo de imagen</label>
-<select id="imageProvider"><option value="flux-1">FLUX.1 Schnell · rápido</option><option value="flux-2">FLUX.2 Klein 9B · generación y edición</option><option value="gemini">Gemini Nano Banana · generación y edición</option></select>
+<select id="imageProvider"><option value="openai-flare">GPT Image 2.6 Flare · rápido</option><option value="openai-sunburst">GPT Image 2.6 Sunburst · detalle</option><option value="flux-1">FLUX.1 Schnell · rápido</option><option value="flux-2">FLUX.2 Klein 9B · generación y edición</option><option value="gemini">Gemini · generación y edición</option></select>
 <label for="imagePrompt">Describe tu imagen o el cambio que deseas</label>
 <textarea id="imagePrompt" maxlength="2000" style="min-height:120px" placeholder="Retrato profesional de una creadora digital, iluminación de estudio"></textarea>
 <div id="imageEditorRow" hidden>
@@ -116,7 +116,7 @@
 </div>
 <div class="panel">
 <h3>¿Cómo funciona?</h3>
-<p>El navegador envía tu solicitud a <code>/api/generate-image</code>. El servidor verifica tu sesión de Firebase, comprueba créditos o la imagen de bienvenida única y llama a Gemini. Nunca pegues claves privadas en la app.</p>
+<p>El navegador envía tu solicitud a <code>/api/generate-image</code>. El servidor verifica tu sesión de Firebase, reserva el crédito y llama al proveedor elegido. GPT Image usa <code>OPENAI_API_KEY</code>; Gemini usa <code>GEMINI_API_KEY</code>. Nunca pegues claves privadas en la app.</p>
 <p class="muted">Sin configuración del servidor, el chat y las 24 herramientas siguen activos en modo local; el estudio muestra una vista previa claramente identificada como local.</p>
 </div>
 </section><section id="projects" class="section">
