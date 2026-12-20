@@ -78,7 +78,7 @@ async function run() {
     show(url, mode === 'edit' ? 'Imagen editada con ' + (payload.model || payload.provider) + '. Descárgala antes de cerrar la página.' : 'Imagen generada con ' + (payload.model || payload.provider) + '. Descárgala antes de cerrar la página.');
   } catch (error) {
     const code = error?.code || '';
-    if (code === 'IMAGE_SERVICE_NOT_CONFIGURED' && mode === 'welcome') {
+    if (['IMAGE_SERVICE_NOT_CONFIGURED', 'OPENAI_IMAGE_NOT_CONFIGURED'].includes(code) && mode === 'welcome') {
       const user = identity();
       const demo = demoWelcomeImage(user?.displayName || user?.email || 'creador');
       show(demo, 'Vista previa local: para generar la imagen real configura GEMINI_API_KEY y Firebase Admin en el servidor.');
