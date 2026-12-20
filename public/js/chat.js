@@ -140,9 +140,11 @@ async function send() {
         purpose: 'edit',
         image: parsed,
         token: await getToken(),
+        provider: 'openai',
+        openaiModel: 'gpt-image-2.6-flare',
       });
       const url = dataUrlFromImage(payload);
-      if (url) push('assistant', 'Imagen editada con Gemini. Descárgala desde la sección Imágenes si deseas conservarla.', { image: url, imageAlt: 'Imagen editada' });
+      if (url) push('assistant', 'Imagen editada con GPT Image. Descárgala desde la sección Imágenes si deseas conservarla.', { image: url, imageAlt: 'Imagen editada' });
       else push('assistant', payload.message || 'El editor de imágenes respondió sin archivo. Intenta con otra descripción.');
       setStatus('Listo.');
     } else {
@@ -222,10 +224,10 @@ async function maybeWelcome(detail, force = false) {
     push('assistant', payload.message || 'No se generó la imagen de bienvenida.');
   } catch (error) {
     const code = error?.code || '';
-    if (code === 'IMAGE_SERVICE_NOT_CONFIGURED' && !force) {
+    if (code === 'OPENAI_IMAGE_NOT_CONFIGURED' && !force) {
       const demo = demoWelcomeImage(name);
       localStorage.setItem(DEMO_KEY(detail.uid), demo);
-      push('assistant', 'Vista previa local de tu bienvenida. Para generar la imagen real, configura GEMINI_API_KEY y Firebase Admin en el servidor.', { image: demo, imageAlt: 'Vista previa local de bienvenida' });
+      push('assistant', 'Vista previa local de tu bienvenida. Para generar la imagen real, configura OPENAI_API_KEY y Firebase Admin en el servidor.', { image: demo, imageAlt: 'Vista previa local de bienvenida' });
     } else if (code !== 'IMAGE_SERVICE_NOT_CONFIGURED') {
       push('assistant', `No se pudo crear tu imagen de bienvenida: ${safeError(error.message || error)}`);
     }
