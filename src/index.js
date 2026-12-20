@@ -198,7 +198,10 @@ function handleHealth(env) {
   checks.push(env.FIREBASE_WEB_API_KEY
     ? { level: "ok", code: "FIREBASE_WEB_API_KEY_PRESENT", message: "Identity Toolkit disponible para validar cuentas deshabilitadas y tokens revocados." }
     : { level: "error", code: "FIREBASE_WEB_API_KEY_MISSING", message: "Configura FIREBASE_WEB_API_KEY para verificar el estado de las cuentas Firebase." });
-  checks.push({ level: "info", code: "MODELS", message: `Texto (fallback): ${textModelCandidates(env).join(" → ")} · Imagen: ${env.GEMINI_IMAGE_MODEL || DEFAULT_IMAGE_MODEL}` });
+  checks.push(env.OPENAI_API_KEY
+    ? { level: "ok", code: "OPENAI_IMAGE_KEY_PRESENT", message: "OPENAI_API_KEY presente para generación y edición GPT Image." }
+    : { level: "info", code: "OPENAI_IMAGE_KEY_OPTIONAL", message: "OPENAI_API_KEY no configurada; GPT Image no estará disponible hasta añadir el secreto." });
+  checks.push({ level: "info", code: "MODELS", message: `Texto (fallback): ${textModelCandidates(env).join(" → ")} · Imagen Gemini: ${env.GEMINI_IMAGE_MODEL || DEFAULT_IMAGE_MODEL} · GPT Image: ${env.OPENAI_IMAGE_MODEL || "gpt-image-2.6-flare"}` });
   return reply({
     ok: checks.every(item => item.level !== "error"),
     environment: "cloudflare-workers",
@@ -264,18 +267,54 @@ async function callFluxImage(prompt, image, env, modelName) {
   return { data: result.image, mimeType: "image/jpeg", model };
 }
 
+async function callOpenAIImage(prompt, image, env, identity, modelName) {
+  if (!env.OPENAI_API_KEY) throw new Error("OPENAI_IMAGE_KEY_MISSING");
+  const model = modelName === "gpt-image-2.6-sunburst" ? modelName : "gpt-image-2.6-flare";
+  const safetyIdentifier = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(identity.uid));
+  const safetyId = [...new Uint8Array(safetyIdentifier)].map(byte => byte.toString(16).padStart(2, "0")).join("");
+  const editing = Boolean(image?.data);
+  const endpoint = editing ? "edits" : "generations";
+  const body = {
+    model, prompt, size: "1024x1024", quality: "medium", output_format: "png",
+    safety_identifier: safetyId, n: 1,
+  };
+  if (editing) body.images = [{ image_url: `data:${image.mimeType};base64,${image.data}` }];
+  const response = await fetch(`https://api.openai.com/v1/images/${endpoint}`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${env.OPENAI_API_KEY}` },
+    body: JSON.stringify(body),
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const detail = String(payload.error?.message || "").slice(0, 160);
+    throw new Error(`OPENAI_IMAGE_HTTP_${response.status}${detail ? ": " + detail : ""}`);
+  }
+  const data = payload.data?.[0]?.b64_json;
+  if (!data) throw new Error("OPENAI_IMAGE_EMPTY_RESPONSE");
+  return { data, mimeType: "image/png", model: payload.model || model };
+}
+
 async function handleImage(request, env) {
   if (request.method !== "POST") return reply({ error: "Método no permitido." }, 405);
-  if (!env.GEMINI_API_KEY) return reply({
-    code: "IMAGE_SERVICE_NOT_CONFIGURED",
-    error: "La generación de imágenes requiere GEMINI_API_KEY como secreto del Worker.",
-  }, 503);
   let body;
   try { body = await request.json(); } catch { return reply({ error: "JSON no válido." }, 400); }
 
   const purpose = ["welcome", "image", "edit"].includes(body.purpose) ? body.purpose : "image";
-  const imageProvider = body.provider === "flux" && purpose !== "welcome" ? "flux" : "gemini";
+  const imageProvider = ["openai", "gemini", "flux"].includes(body.provider) ? body.provider : "openai";
+  const openaiModel = body.openaiModel === "gpt-image-2.6-sunburst" ? "gpt-image-2.6-sunburst" : "gpt-image-2.6-flare";
   const fluxModel = body.fluxModel === "flux-2" ? "flux-2" : "flux-1";
+  if (imageProvider === "openai" && !env.OPENAI_API_KEY) return reply({
+    code: "OPENAI_IMAGE_NOT_CONFIGURED",
+    error: "Añade OPENAI_API_KEY como secreto del Worker para activar GPT Image.",
+  }, 503);
+  if (imageProvider === "gemini" && !env.GEMINI_API_KEY) return reply({
+    code: "GEMINI_IMAGE_NOT_CONFIGURED",
+    error: "Añade GEMINI_API_KEY como secreto del Worker para activar imágenes Gemini.",
+  }, 503);
+  if (imageProvider === "flux" && !env.AI?.run) return reply({
+    code: "FLUX_BINDING_NOT_CONFIGURED",
+    error: "El servicio Cloudflare FLUX no está disponible en este Worker.",
+  }, 503);
   const token = (request.headers.get("authorization") || "").match(/^Bearer (.+)$/i)?.[1] || "";
   let identity;
   try { identity = await verifyFirebaseToken(token, env); }
@@ -326,7 +365,9 @@ async function handleImage(request, env) {
   try {
     const generated = imageProvider === "flux"
       ? await callFluxImage(prompt, image, env, fluxModel)
-      : await callGeminiImage(prompt, image, env);
+      : imageProvider === "openai"
+        ? await callOpenAIImage(prompt, image, env, identity, openaiModel)
+        : await callGeminiImage(prompt, image, env);
     await completeImageJob(env, reservation, purpose);
     return reply({ jobId, purpose, provider: imageProvider, model: generated.model || env.GEMINI_IMAGE_MODEL || DEFAULT_IMAGE_MODEL, mimeType: generated.mimeType, imageBase64: generated.data });
   } catch (error) {
