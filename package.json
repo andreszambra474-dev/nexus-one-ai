@@ -3,7 +3,7 @@
   "version": "0.11.1",
   "private": true,
   "type": "module",
-  "description": "Nexa One AI: 24 herramientas, asistente conversacional 24/7 y estudio de imágenes con Gemini.",
+  "description": "Nexa One AI: 24 herramientas, asistente conversacional 24/7 y estudio de imágenes con FLUX de Cloudflare.",
   "scripts": {
     "dev": "npx wrangler dev",
     "start": "npx wrangler dev",
