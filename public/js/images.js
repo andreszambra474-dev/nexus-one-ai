@@ -48,9 +48,8 @@ async function run() {
   if (button.disabled) return;
   hide();
   button.disabled = true;
-  const selected = $('imageProvider')?.value || 'openai-flare';
-  const provider = selected.startsWith('openai-') ? 'openai' : selected === 'gemini' ? 'gemini' : 'flux';
-  const openaiModel = selected === 'openai-sunburst' ? 'gpt-image-2.6-sunburst' : 'gpt-image-2.6-flare';
+  const selected = $('imageProvider')?.value || 'flux-1';
+  const provider = 'flux';
   const fluxModel = selected === 'flux-2' ? 'flux-2' : 'flux-1';
   status.textContent = 'Verificando tu cuenta y conectando con el modelo de imagen…';
   const prompt = String($('imagePrompt').value || '').trim();
@@ -71,19 +70,19 @@ async function run() {
       attached = parseDataUrl(selectedImage);
       if (!attached) throw new Error('No se pudo leer la imagen seleccionada.');
     }
-    if (mode === 'edit' && provider === 'flux' && fluxModel === 'flux-1') throw new Error('FLUX.1 Schnell no edita imágenes. Selecciona FLUX.2 Klein 9B o Gemini.');
-    const payload = await requestImage({ prompt, purpose: mode, image: attached, token: await token(), provider, fluxModel, openaiModel });
+    if (mode === 'edit' && fluxModel === 'flux-1') throw new Error('FLUX.1 Schnell genera imágenes, pero no edita. Selecciona FLUX.2 Klein 9B.');
+    const payload = await requestImage({ prompt, purpose: mode, image: attached, token: await token(), provider, fluxModel });
     const url = dataUrlFromImage(payload);
     if (!url) throw new Error(payload.message || 'El servidor no devolvió una imagen válida.');
     show(url, mode === 'edit' ? 'Imagen editada con ' + (payload.model || payload.provider) + '. Descárgala antes de cerrar la página.' : 'Imagen generada con ' + (payload.model || payload.provider) + '. Descárgala antes de cerrar la página.');
   } catch (error) {
     const code = error?.code || '';
-    if (['IMAGE_SERVICE_NOT_CONFIGURED', 'OPENAI_IMAGE_NOT_CONFIGURED'].includes(code) && mode === 'welcome') {
+    if (['IMAGE_SERVICE_NOT_CONFIGURED', 'FLUX_BINDING_NOT_CONFIGURED'].includes(code) && mode === 'welcome') {
       const user = identity();
       const demo = demoWelcomeImage(user?.displayName || user?.email || 'creador');
-      show(demo, 'Vista previa local: para generar la imagen real configura GEMINI_API_KEY y Firebase Admin en el servidor.');
+      show(demo, 'Vista previa local: para generar la imagen real configura el binding AI de Cloudflare Workers AI y Firebase Admin en el servidor.');
     } else if (code === 'IMAGE_SERVICE_NOT_CONFIGURED') {
-      status.textContent = 'El servicio de imágenes necesita GEMINI_API_KEY en el servidor. Mientras tanto, «Diseñador de imágenes IA» crea prompts y el chat redacta guiones.';
+      status.textContent = 'No está disponible el binding AI de Cloudflare Workers AI. Verifica que el Worker tenga el binding AI habilitado.';
     } else {
       status.textContent = safeError(error.message || error).slice(0, 240);
     }
