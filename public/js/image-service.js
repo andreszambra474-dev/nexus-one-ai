@@ -7,7 +7,7 @@ export class ImageApiError extends Error {
   }
 }
 
-export async function requestImage({ prompt = '', purpose = 'image', image = null, token = '', name = '', provider = 'gemini', fluxModel = 'flux-1' } = {}) {
+export async function requestImage({ prompt = '', purpose = 'image', image = null, token = '', name = '', provider = 'openai', fluxModel = 'flux-1', openaiModel = 'gpt-image-2.6-flare' } = {}) {
   const headers = { 'content-type': 'application/json' };
   if (token) headers.authorization = `Bearer ${token}`;
   let response;
@@ -20,6 +20,7 @@ export async function requestImage({ prompt = '', purpose = 'image', image = nul
         purpose,
         provider,
         fluxModel,
+        openaiModel,
         name,
         image,
         devUid: purpose === 'welcome' ? `local-${name || 'nexaone'}` : undefined,
@@ -61,6 +62,6 @@ export function demoWelcomeImage(name = '') {
 <text x="400" y="675" text-anchor="middle" fill="#ffffff" font-family="Arial,sans-serif" font-size="58" font-weight="bold">Bienvenido/a</text>
 <text x="400" y="735" text-anchor="middle" fill="#ffd979" font-family="Arial,sans-serif" font-size="40">${safeName}</text>
 <text x="400" y="820" text-anchor="middle" fill="#b9cde6" font-family="Arial,sans-serif" font-size="26">NexaOne AI · vista previa local</text>
-<text x="400" y="860" text-anchor="middle" fill="#8fa6c4" font-family="Arial,sans-serif" font-size="20">Configura GEMINI_API_KEY para generar la imagen real</text></svg>`;
+<text x="400" y="860" text-anchor="middle" fill="#8fa6c4" font-family="Arial,sans-serif" font-size="20">Configura OPENAI_API_KEY para generar la imagen real</text></svg>`;
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
