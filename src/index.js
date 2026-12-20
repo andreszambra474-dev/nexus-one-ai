@@ -1,9 +1,6 @@
 import {
   DEFAULT_TEXT_MODEL,
-  DEFAULT_IMAGE_MODEL,
-  buildImageRequest,
   cleanText,
-  extractImage,
   welcomePromptFor,
   buildChatRequest,
   buildToolPrompt,
@@ -198,10 +195,10 @@ function handleHealth(env) {
   checks.push(env.FIREBASE_WEB_API_KEY
     ? { level: "ok", code: "FIREBASE_WEB_API_KEY_PRESENT", message: "Identity Toolkit disponible para validar cuentas deshabilitadas y tokens revocados." }
     : { level: "error", code: "FIREBASE_WEB_API_KEY_MISSING", message: "Configura FIREBASE_WEB_API_KEY para verificar el estado de las cuentas Firebase." });
-  checks.push(env.OPENAI_API_KEY
-    ? { level: "ok", code: "OPENAI_IMAGE_KEY_PRESENT", message: "OPENAI_API_KEY presente para generación y edición GPT Image." }
-    : { level: "info", code: "OPENAI_IMAGE_KEY_OPTIONAL", message: "OPENAI_API_KEY no configurada; GPT Image no estará disponible hasta añadir el secreto." });
-  checks.push({ level: "info", code: "MODELS", message: `Texto (fallback): ${textModelCandidates(env).join(" → ")} · Imagen Gemini: ${env.GEMINI_IMAGE_MODEL || DEFAULT_IMAGE_MODEL} · GPT Image: ${env.OPENAI_IMAGE_MODEL || "gpt-image-2.6-flare"}` });
+  checks.push(env.AI?.run
+    ? { level: "ok", code: "FLUX_BINDING_PRESENT", message: "Cloudflare Workers AI disponible para FLUX.1 Schnell y FLUX.2 Klein 9B." }
+    : { level: "error", code: "FLUX_BINDING_MISSING", message: "Falta el binding AI de Cloudflare Workers AI." });
+  checks.push({ level: "info", code: "MODELS", message: `Texto Gemini (fallback): ${textModelCandidates(env).join(" → ")} · Imágenes: FLUX.1 Schnell / FLUX.2 Klein 9B` });
   return reply({
     ok: checks.every(item => item.level !== "error"),
     environment: "cloudflare-workers",
@@ -211,7 +208,7 @@ function handleHealth(env) {
     firebaseAdmin: firebase,
     models: {
       text: textModelCandidates(env),
-      image: env.GEMINI_IMAGE_MODEL || DEFAULT_IMAGE_MODEL,
+      image: ["@cf/black-forest-labs/flux-1-schnell", "@cf/black-forest-labs/flux-2-klein-9b"],
     },
     checks,
     hint: "El diagnóstico nunca devuelve claves privadas.",
@@ -220,27 +217,6 @@ function handleHealth(env) {
 
 
 const IMAGE_PLANS = Object.freeze({ free: 0, basic: 599, plus: 1299, pro: 1999, ultra_max: 2999 });
-
-async function callGeminiImage(prompt, image, env) {
-  const model = env.GEMINI_IMAGE_MODEL || DEFAULT_IMAGE_MODEL;
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 55000);
-  try {
-    const response = await fetch(
-      "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent",
-      {
-        method: "POST",
-        signal: controller.signal,
-        headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
-        body: JSON.stringify(buildImageRequest({ prompt, image })),
-      },
-    );
-    if (!response.ok) throw new Error("IMAGE_PROVIDER_ERROR_" + response.status);
-    const found = extractImage(await response.json());
-    if (!found) throw new Error("NO_IMAGE_RETURNED");
-    return found;
-  } finally { clearTimeout(timeout); }
-}
 
 async function callFluxImage(prompt, image, env, modelName) {
   if (!env.AI?.run) throw new Error("FLUX_BINDING_NOT_CONFIGURED");
@@ -267,50 +243,14 @@ async function callFluxImage(prompt, image, env, modelName) {
   return { data: result.image, mimeType: "image/jpeg", model };
 }
 
-async function callOpenAIImage(prompt, image, env, identity, modelName) {
-  if (!env.OPENAI_API_KEY) throw new Error("OPENAI_IMAGE_KEY_MISSING");
-  const model = modelName === "gpt-image-2.6-sunburst" ? modelName : "gpt-image-2.6-flare";
-  const safetyIdentifier = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(identity.uid));
-  const safetyId = [...new Uint8Array(safetyIdentifier)].map(byte => byte.toString(16).padStart(2, "0")).join("");
-  const editing = Boolean(image?.data);
-  const endpoint = editing ? "edits" : "generations";
-  const body = {
-    model, prompt, size: "1024x1024", quality: "medium", output_format: "png",
-    safety_identifier: safetyId, n: 1,
-  };
-  if (editing) body.images = [{ image_url: `data:${image.mimeType};base64,${image.data}` }];
-  const response = await fetch(`https://api.openai.com/v1/images/${endpoint}`, {
-    method: "POST",
-    headers: { "content-type": "application/json", authorization: `Bearer ${env.OPENAI_API_KEY}` },
-    body: JSON.stringify(body),
-  });
-  const payload = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    const detail = String(payload.error?.message || "").slice(0, 160);
-    throw new Error(`OPENAI_IMAGE_HTTP_${response.status}${detail ? ": " + detail : ""}`);
-  }
-  const data = payload.data?.[0]?.b64_json;
-  if (!data) throw new Error("OPENAI_IMAGE_EMPTY_RESPONSE");
-  return { data, mimeType: "image/png", model: payload.model || model };
-}
-
 async function handleImage(request, env) {
   if (request.method !== "POST") return reply({ error: "Método no permitido." }, 405);
   let body;
   try { body = await request.json(); } catch { return reply({ error: "JSON no válido." }, 400); }
 
   const purpose = ["welcome", "image", "edit"].includes(body.purpose) ? body.purpose : "image";
-  const imageProvider = ["openai", "gemini", "flux"].includes(body.provider) ? body.provider : "openai";
-  const openaiModel = body.openaiModel === "gpt-image-2.6-sunburst" ? "gpt-image-2.6-sunburst" : "gpt-image-2.6-flare";
+  const imageProvider = "flux";
   const fluxModel = body.fluxModel === "flux-2" ? "flux-2" : "flux-1";
-  if (imageProvider === "openai" && !env.OPENAI_API_KEY) return reply({
-    code: "OPENAI_IMAGE_NOT_CONFIGURED",
-    error: "Añade OPENAI_API_KEY como secreto del Worker para activar GPT Image.",
-  }, 503);
-  if (imageProvider === "gemini" && !env.GEMINI_API_KEY) return reply({
-    code: "GEMINI_IMAGE_NOT_CONFIGURED",
-    error: "Añade GEMINI_API_KEY como secreto del Worker para activar imágenes Gemini.",
-  }, 503);
   if (imageProvider === "flux" && !env.AI?.run) return reply({
     code: "FLUX_BINDING_NOT_CONFIGURED",
     error: "El servicio Cloudflare FLUX no está disponible en este Worker.",
@@ -363,13 +303,9 @@ async function handleImage(request, env) {
   }
 
   try {
-    const generated = imageProvider === "flux"
-      ? await callFluxImage(prompt, image, env, fluxModel)
-      : imageProvider === "openai"
-        ? await callOpenAIImage(prompt, image, env, identity, openaiModel)
-        : await callGeminiImage(prompt, image, env);
+    const generated = await callFluxImage(prompt, image, env, fluxModel);
     await completeImageJob(env, reservation, purpose);
-    return reply({ jobId, purpose, provider: imageProvider, model: generated.model || env.GEMINI_IMAGE_MODEL || DEFAULT_IMAGE_MODEL, mimeType: generated.mimeType, imageBase64: generated.data });
+    return reply({ jobId, purpose, provider: imageProvider, model: generated.model, mimeType: generated.mimeType, imageBase64: generated.data });
   } catch (error) {
     console.error("IMAGE_GENERATION_FAILURE", jobId, String(error?.message || "").slice(0, 100));
     try { await refundImageJob(env, reservation); }
