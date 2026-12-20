@@ -23,10 +23,10 @@ function setMode(next) {
   button.textContent = mode === 'edit' ? '✦ Editar imagen con IA' : mode === 'welcome' ? '✦ Obtener mi imagen de bienvenida' : '✦ Generar imagen real';
   $('imageEditorRow').hidden = mode !== 'edit';
   status.textContent = mode === 'edit'
-    ? 'Editar imagen permite subir una foto y describir el cambio. Requiere cuenta verificada y créditos.'
+    ? 'Sube una foto y describe el cambio. Requiere cuenta verificada y créditos.'
     : mode === 'welcome'
       ? 'Una sola imagen de bienvenida por cuenta verificada con Google.'
-      : 'Genera una imagen real con Gemini. Requiere cuenta verificada y créditos.';
+      : 'Genera una imagen con GPT Image. Requiere cuenta verificada y créditos.';
 }
 function show(dataUrl, message) {
   image.src = dataUrl;
@@ -48,8 +48,9 @@ async function run() {
   if (button.disabled) return;
   hide();
   button.disabled = true;
-  const selected = $('imageProvider')?.value || 'flux-1';
-  const provider = selected === 'gemini' ? 'gemini' : 'flux';
+  const selected = $('imageProvider')?.value || 'openai-flare';
+  const provider = selected.startsWith('openai-') ? 'openai' : selected === 'gemini' ? 'gemini' : 'flux';
+  const openaiModel = selected === 'openai-sunburst' ? 'gpt-image-2.6-sunburst' : 'gpt-image-2.6-flare';
   const fluxModel = selected === 'flux-2' ? 'flux-2' : 'flux-1';
   status.textContent = 'Verificando tu cuenta y conectando con el modelo de imagen…';
   const prompt = String($('imagePrompt').value || '').trim();
@@ -71,10 +72,10 @@ async function run() {
       if (!attached) throw new Error('No se pudo leer la imagen seleccionada.');
     }
     if (mode === 'edit' && provider === 'flux' && fluxModel === 'flux-1') throw new Error('FLUX.1 Schnell no edita imágenes. Selecciona FLUX.2 Klein 9B o Gemini.');
-    const payload = await requestImage({ prompt, purpose: mode, image: attached, token: await token(), provider, fluxModel });
+    const payload = await requestImage({ prompt, purpose: mode, image: attached, token: await token(), provider, fluxModel, openaiModel });
     const url = dataUrlFromImage(payload);
     if (!url) throw new Error(payload.message || 'El servidor no devolvió una imagen válida.');
-    show(url, mode === 'edit' ? 'Imagen editada con ' + (payload.provider === 'flux' ? 'FLUX.2 Klein 9B' : 'Gemini') + '. Descárgala antes de cerrar la página.' : 'Imagen generada con ' + (payload.provider === 'flux' ? (payload.model || 'FLUX') : 'Gemini') + '. Descárgala antes de cerrar la página.');
+    show(url, mode === 'edit' ? 'Imagen editada con ' + (payload.model || payload.provider) + '. Descárgala antes de cerrar la página.' : 'Imagen generada con ' + (payload.model || payload.provider) + '. Descárgala antes de cerrar la página.');
   } catch (error) {
     const code = error?.code || '';
     if (code === 'IMAGE_SERVICE_NOT_CONFIGURED' && mode === 'welcome') {
