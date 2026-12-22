@@ -53,7 +53,7 @@ test('Cloudflare Worker serves static assets and the local chat fallback', async
     body: JSON.stringify({ purpose: 'image', prompt: 'Un paisaje azul y dorado' }),
   }), env);
   assert.equal(image.status, 503);
-  assert.equal((await image.json()).code, 'IMAGE_SERVICE_NOT_CONFIGURED');
+  assert.equal((await image.json()).code, 'FLUX_BINDING_NOT_CONFIGURED');
 });
 
 
@@ -77,8 +77,8 @@ test('Gemini pasa al siguiente modelo cuando el proveedor devuelve 429', async (
     const payload = await response.json();
     assert.equal(response.status, 200);
     assert.equal(payload.mode, 'gemini');
-    assert.equal(payload.model, 'gemini-3.6-flash');
-    assert.deepEqual(requested, ['gemini-3.5-flash', 'gemini-3.6-flash']);
+    assert.equal(payload.model, 'gemini-4-hydrogen');
+    assert.deepEqual(requested, ['gemini-3.8-flash', 'gemini-4-hydrogen']);
     assert.equal(payload.attemptedModels.length, 2);
   } finally {
     globalThis.fetch = originalFetch;
