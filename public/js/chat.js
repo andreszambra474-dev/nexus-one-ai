@@ -34,6 +34,18 @@ function save() {
   const compact = history.slice(-60).map(({ image, ...rest }) => rest);
   try { localStorage.setItem(HISTORY_KEY, JSON.stringify(compact)); } catch { /* storage full: chat still works in memory */ }
 }
+function presentAssistantText(value) {
+  return String(value || "")
+    .replace(/\x60{3}[\\w-]*\\s*([\\s\\S]*?)\x60{3}/g, "$1")
+    .replace(/^\\s{0,3}#{1,6}\\s+/gm, "")
+    .replace(/^\\s*[-*+]\\s+/gm, "• ")
+    .replace(/^\\s*\\d+[.)]\\s+/gm, "• ")
+    .replace(/\\*{1,2}/g, "")
+    .replace(/_{1,2}/g, "")
+    .replace(/\x60([^\x60]+)\x60/g, "$1")
+    .replace(/^\\s*---+\\s*$/gm, "")
+    .trim();
+}
 function push(role, text, meta = {}) {
   history.push({ role, text: String(text || '').slice(0, 12000), ...meta, at: Date.now() });
   history = history.slice(-60);
@@ -57,7 +69,7 @@ function render() {
     bubble.className = 'chat-bubble';
     const text = document.createElement('div');
     text.className = 'chat-text';
-    text.textContent = item.text;
+    text.textContent = item.role === "assistant" ? presentAssistantText(item.text) : item.text;
     bubble.append(text);
     if (item.image) {
       const img = document.createElement('img');
@@ -73,7 +85,7 @@ function render() {
       copy.type = 'button';
       copy.textContent = 'Copiar';
       copy.onclick = async () => {
-        try { await navigator.clipboard.writeText(item.text); copy.textContent = 'Copiado'; }
+        try { await navigator.clipboard.writeText(presentAssistantText(item.text)); copy.textContent = 'Copiado'; }
         catch { copy.textContent = 'Selecciona el texto'; }
         setTimeout(() => { copy.textContent = 'Copiar'; }, 1800);
       };
@@ -85,7 +97,7 @@ function render() {
         window.openTool?.(toolId);
         const result = $('result');
         if (result) {
-          result.value = item.text;
+          result.value = presentAssistantText(item.text);
           result.dispatchEvent(new Event('input', { bubbles: true }));
         }
         window.go?.('studio');
@@ -154,7 +166,7 @@ async function send() {
         response = await fetch('/api/chat', {
           method: 'POST',
           headers: { 'content-type': 'application/json', authorization: `Bearer ${await getToken()}` },
-          body: JSON.stringify({ messages: contextMessages(), modelTier: $("chatTier")?.value || "standard" }),
+          body: JSON.stringify({ messages: contextMessages() }),
         });
         try { payload = await response.json(); } catch { /* handled below */ }
       } catch {
