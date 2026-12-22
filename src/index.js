@@ -92,6 +92,7 @@ const DEFAULT_TEXT_FALLBACKS = Object.freeze([
   "gemini-4-hydrogen",
   "gemini-3.6-flash",
   "gemini-3.5-flash",
+  "gemini-3.5-flash-lite",
 ]);
 // Google no publica un modelo llamado Gemini 4 Lite. Para el nivel Lite
 // se utiliza el modelo oficial de bajo consumo y luego los respaldos estándar.
