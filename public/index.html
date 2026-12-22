@@ -41,7 +41,7 @@
 <div class="panel">
 <h3>¿Qué hay de nuevo?</h3>
 <p>24 herramientas, asistente conversacional, guiones estructurados, prompts de imagen y video, investigación guiada, proyectos locales y planes en vista previa.</p>
-<div class="notice">El asistente y las herramientas de IA se conectan al servicio NexaOne. Las funciones que requieran configuración del servidor se habilitarán al completar la conexión.</div>
+
 </div>
 </section>
 <section id="tools" class="section">
@@ -68,7 +68,7 @@
 <div id="toolFields">
 </div>
 <div class="ai-actions">
-<button id="geminiGenerate" class="soft gold" type="button">✦ Generar con Gemini</button>
+<button id="geminiGenerate" class="soft gold" type="button">✦ Generar con IA</button>
 <button class="soft" onclick="generate()" type="button">Usar plantilla local</button>
 </div>
 <p id="geminiStatus" role="status" aria-live="polite" class="muted">Gemini: comprobando conexión…</p>
@@ -241,29 +241,7 @@
 </select>
 <button class="soft gold" onclick="saveProfile()">Guardar preferencias</button>
 </div>
-<div class="panel">
-<h3>✦ Motor de IA · Gemini</h3>
-<p class="muted">Las 24 herramientas y el chat usan <code>/api/chat</code>. La clave Gemini se lee solo en el servidor de Cloudflare Workers, nunca en el navegador. Si no está configurada, verás resultados locales identificados como tales.</p>
-<div class="row">
-<button class="soft gold" id="checkServerAI" type="button">Diagnosticar servidor</button>
-<button class="soft" id="testGemini" type="button">Probar conexión IA</button>
-<button class="soft" id="copyDiagnostic" type="button">Copiar diagnóstico</button>
-</div>
-<label for="aiDebugLog">Detalle técnico (sin claves ni tokens)</label>
-<textarea id="aiDebugLog" readonly style="min-height:110px" placeholder="Pulsa Diagnosticar servidor o genera contenido para ver el estado del motor.">
-</textarea>
-<p id="aiSetupStatus" role="status" class="muted">El diagnóstico indica si faltan GEMINI_API_KEY, Firebase Admin o si el proyecto no coincide.</p>
-<details>
-<summary>Laboratorio heredado de App Check (opcional, ya no es obligatorio)</summary>
-<p class="muted">Aquí solo va la <b>clave pública de sitio</b> de reCAPTCHA Enterprise (empieza con 6L). No pegues aquí una GEMINI_API_KEY: esa va en Netlify con el nombre exacto <code>GEMINI_API_KEY</code>.</p>
-<label for="siteKeyInput">Clave pública de sitio (App Check)</label>
-<input id="siteKeyInput" type="text" placeholder="6L… (solo si usas el laboratorio heredado)" autocomplete="off" spellcheck="false">
-<div class="row">
-<button class="soft" id="activateGemini" type="button">Inicializar App Check heredado</button>
-<button class="soft" id="checkAppCheck" type="button">Verificar App Check</button>
-</div>
-</details>
-</div>
+
 </div>
 <div class="panel">
 <h3>Privacidad y datos</h3>
@@ -275,7 +253,7 @@
 <section id="chatPanel" class="chat-panel" hidden aria-label="Asistente NexaOne AI">
 <header class="chat-head">
 <button id="chatClose" class="chat-icon chat-back" type="button" aria-label="Cerrar chat">×</button>
-<div class="chat-title"><strong>✦ NexaOne AI</strong><span>¿En qué puedo ayudarte?</span><span id="chatMode" hidden></span><span id="chatAuth" hidden></span><label class="chat-tier-label" for="chatTier">Motor</label><select id="chatTier" aria-label="Seleccionar motor de IA"><option value="standard">Gemini estándar</option><option value="lite">Gemini Lite · menor consumo</option></select></div>
+<div class="chat-title"><strong>✦ NexaOne AI</strong><span>¿En qué puedo ayudarte?</span><span id="chatMode" hidden></span><span id="chatAuth" hidden></span></div>
 <button id="chatClear" class="chat-icon" type="button" title="Nuevo chat" aria-label="Nuevo chat">＋</button>
 </header>
 <div id="chatLog" class="chat-log" role="log" aria-live="polite"></div>
