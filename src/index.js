@@ -106,7 +106,7 @@ function textModelCandidates(env, tier = "standard") {
   const requested = tier === "lite"
     ? [...LITE_TEXT_MODELS, ...standard]
     : standard;
-  return [...new Set(requested)].slice(0, 6);
+  return [...new Set(requested)].slice(0, 8);
 }
 
 function isRetryableGeminiError(error) {
