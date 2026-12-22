@@ -88,23 +88,20 @@ async function handleChat(request, env) {
 }
 
 const DEFAULT_TEXT_FALLBACKS = Object.freeze([
-  "gemini-3.5-flash",
-  "gemini-3.6-flash",
   "gemini-3.8-flash",
   "gemini-4-hydrogen",
+  "gemini-3.6-flash",
+  "gemini-3.5-flash",
 ]);
-const LITE_TEXT_MODELS = Object.freeze([
-  "gemini-3.5-flash-lite",
-  "gemini-3.1-flash-lite",
-]);
+// Google no publica un modelo llamado Gemini 4 Lite. Para el nivel Lite
+// se utiliza el modelo oficial de bajo consumo y luego los respaldos estándar.
+const LITE_TEXT_MODELS = Object.freeze(["gemini-3.5-flash-lite"]);
 
 function textModelCandidates(env, tier = "standard") {
   const configured = String(env.GEMINI_TEXT_MODELS || "")
     .split(",").map(value => value.trim()).filter(Boolean);
   const primary = String(env.GEMINI_TEXT_MODEL || "").trim();
-  const standard = configured.length
-    ? configured
-    : [...(primary ? [primary] : []), ...DEFAULT_TEXT_FALLBACKS];
+  const standard = [...(configured.length ? configured : (primary ? [primary] : [])), ...DEFAULT_TEXT_FALLBACKS];
   const requested = tier === "lite"
     ? [...LITE_TEXT_MODELS, ...standard]
     : standard;
