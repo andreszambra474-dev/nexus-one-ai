@@ -141,7 +141,7 @@ async function callGeminiText(messages, tool, env, tier = "standard", attachment
             signal: controller.signal,
             headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
             body: JSON.stringify(buildChatRequest(messages, {
-              maxOutputTokens: Number(env.GEMINI_MAX_OUTPUT_TOKENS) || 2200,
+              maxOutputTokens: Number(env.GEMINI_MAX_OUTPUT_TOKENS) || (messages.some(m => /\b(pdf|word|documento|document)\b/i.test(m.content)) ? 6500 : 2200),
               tool,
               attachments,
             })),
