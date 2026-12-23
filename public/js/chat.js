@@ -330,7 +330,7 @@ function wire() {
   $('chatImageInput')?.addEventListener('change', async event => {
     const files=Array.from(event.target.files||[]);if(!files.length)return;
     if(files.length>2){setStatus('Puedes adjuntar como máximo 2 archivos por mensaje.',true);event.target.value='';return;}
-    const allowed=files.every(file=>(/^image\\/(png|jpeg|webp)$/.test(file.type)||file.type==='application/pdf'||file.type==='text/plain')&&file.size<=8*1024*1024);
+    const allowed=files.every(file=>(/^image\/(png|jpeg|webp)$/.test(file.type)||file.type==='application/pdf'||file.type==='text/plain')&&file.size<=8*1024*1024);
     if(!allowed){setStatus('Adjunta hasta 2 fotos o documentos PDF o TXT de máximo 8 MB cada uno.',true);event.target.value='';return;}
     try{
       const attachments=await Promise.all(files.map(async file=>{
