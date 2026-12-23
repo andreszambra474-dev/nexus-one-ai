@@ -47,6 +47,14 @@ async function handleChat(request, env) {
   try { messages = normalizeMessages(body.messages); }
   catch (error) { return reply({ error: error.message }, 400); }
 
+  const attachments = Array.isArray(body.attachments) ? body.attachments.slice(0, 2) : [];
+  for (const file of attachments) {
+    const mime = String(file?.mimeType || ""), data = String(file?.data || ""), text = String(file?.text || "");
+    if (!/^(image\\/(png|jpeg|webp)|application\\/pdf|text\\/plain)$/.test(mime)
+      || (data && (!/^[A-Za-z0-9+/=]+$/.test(data) || data.length > 11_000_000)) || text.length > 12_000) {
+      return reply({ error: "Adjunto no compatible o demasiado grande. Usa imágenes, PDF o TXT de hasta 8 MB." }, 400);
+    }
+  }
   const tool = body.tool?.id ? {
     id: String(body.tool.id).slice(0, 40),
     fields: body.tool.fields && typeof body.tool.fields === "object" && !Array.isArray(body.tool.fields) ? body.tool.fields : {},
@@ -72,7 +80,7 @@ async function handleChat(request, env) {
   }
 
   try {
-    const result = await callGeminiText(messages, tool, env, "standard");
+    const result = await callGeminiText(messages, tool, env, "standard", attachments);
     return reply({ mode: "gemini", tier: modelTier, model: result.model, text: result.text, attemptedModels: result.attemptedModels, usage: result.usage });
   } catch (error) {
     return reply({
@@ -114,7 +122,7 @@ function isRetryableGeminiError(error) {
     || /network|fetch failed|timeout|abort|EMPTY_GEMINI_RESPONSE/i.test(message);
 }
 
-async function callGeminiText(messages, tool, env, tier = "standard") {
+async function callGeminiText(messages, tool, env, tier = "standard", attachments = []) {
   const models = textModelCandidates(env, tier);
   const attemptedModels = [];
   let lastError = new Error("GEMINI_ERROR");
@@ -134,6 +142,7 @@ async function callGeminiText(messages, tool, env, tier = "standard") {
             body: JSON.stringify(buildChatRequest(messages, {
               maxOutputTokens: Number(env.GEMINI_MAX_OUTPUT_TOKENS) || 2200,
               tool,
+              attachments,
             })),
           },
         );
