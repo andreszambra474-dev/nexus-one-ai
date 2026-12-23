@@ -4,7 +4,7 @@ import { create } from '../public/js/generators.js';
 import { tools } from '../public/js/catalog.js';
 export { localChatReply } from '../public/js/chat-local.js';
 
-export const DEFAULT_TEXT_MODEL = 'gemini-3.8-flash';
+export const DEFAULT_TEXT_MODEL = 'gemini-3.5-flash';
 export const DEFAULT_IMAGE_MODEL = 'gemini-nano-banana-2.1';
 
 export const NEXAONE_SYSTEM_PROMPT = `Eres NexaOne AI, el asistente experto dentro de la aplicación NexaOne AI.
