@@ -47,7 +47,7 @@ async function handleChat(request, env) {
   try { messages = normalizeMessages(body.messages); }
   catch (error) { return reply({ error: error.message }, 400); }
 
-  const attachments = Array.isArray(body.attachments) ? body.attachments.slice(0, 2) : [];
+  if (Array.isArray(body.attachments) && body.attachments.length > 2) return reply({ error: "Puedes adjuntar como máximo 2 archivos por mensaje." }, 400);\n  const attachments = Array.isArray(body.attachments) ? body.attachments : [];
   for (const file of attachments) {
     const mime = String(file?.mimeType || ""), data = String(file?.data || ""), text = String(file?.text || "");
     if (!/^(image\\/(png|jpeg|webp)|application\\/pdf|text\\/plain)$/.test(mime)
@@ -81,7 +81,7 @@ async function handleChat(request, env) {
 
   try {
     const result = await callGeminiText(messages, tool, env, "standard", attachments);
-    return reply({ mode: "gemini", tier: modelTier, model: result.model, text: result.text, attemptedModels: result.attemptedModels, usage: result.usage });
+    return reply({ mode: "gemini", tier: "standard", model: result.model, text: result.text, attemptedModels: result.attemptedModels, usage: result.usage });
   } catch (error) {
     return reply({
       mode: "local",
