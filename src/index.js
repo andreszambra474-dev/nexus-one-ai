@@ -50,7 +50,7 @@ async function handleChat(request, env) {
   if (Array.isArray(body.attachments) && body.attachments.length > 2) return reply({ error: "Puedes adjuntar como máximo 2 archivos por mensaje." }, 400);\n  const attachments = Array.isArray(body.attachments) ? body.attachments : [];
   for (const file of attachments) {
     const mime = String(file?.mimeType || ""), data = String(file?.data || ""), text = String(file?.text || "");
-    if (!/^(image\\/(png|jpeg|webp)|application\\/pdf|text\\/plain)$/.test(mime)
+    if (!/^(image\/(png|jpeg|webp)|application\/pdf|text\/plain)$/.test(mime)
       || (data && (!/^[A-Za-z0-9+/=]+$/.test(data) || data.length > 11_000_000)) || text.length > 12_000) {
       return reply({ error: "Adjunto no compatible o demasiado grande. Usa imágenes, PDF o TXT de hasta 8 MB." }, 400);
     }
