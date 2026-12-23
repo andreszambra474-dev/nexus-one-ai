@@ -3,7 +3,10 @@ import { requestImage, parseDataUrl, dataUrlFromImage, demoWelcomeImage } from '
 import { safeError } from './storage.js';
 
 const $ = id => document.getElementById(id);
-const HISTORY_KEY = 'nexaone-chat-v2';
+const HISTORY_KEY = 'nexaone-chat-v3';
+const LEGACY_HISTORY_KEY = 'nexaone-chat-v2';
+let conversations = [];
+let activeConversationId = '';
 const REAL_KEY = uid => `nexaone-welcome-real-${uid}`;
 const DEMO_KEY = uid => `nexaone-welcome-demo-${uid}`;
 const QUICK = [
@@ -25,14 +28,35 @@ const welcomeInFlight = new Set();
 
 function load() {
   try {
-    const saved = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
-    history = Array.isArray(saved) ? saved.slice(-60) : [];
-  } catch { history = []; }
+    conversations = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
+    if (!Array.isArray(conversations)) conversations = [];
+    if (!conversations.length) {
+      const legacy = JSON.parse(localStorage.getItem(LEGACY_HISTORY_KEY) || '[]');
+      if (Array.isArray(legacy) && legacy.length) conversations = [{ id: crypto.randomUUID(), title: legacy.find(x=>x.role==='user')?.text?.slice(0,48)||'Chat anterior', messages: legacy, pinned:false, updated:Date.now() }];
+    }
+    const latest = conversations.sort((a,b)=>(Number(b.pinned)-Number(a.pinned)) || (b.updated-a.updated))[0];
+    if (latest) { activeConversationId=latest.id; history=latest.messages||[]; }
+    else createConversation(false);
+  } catch { conversations=[]; createConversation(false); }
 }
 function save() {
-  // Images stay in memory only: a 6 MB data URL would exhaust localStorage.
-  const compact = history.slice(-60).map(({ image, ...rest }) => rest);
-  try { localStorage.setItem(HISTORY_KEY, JSON.stringify(compact)); } catch { /* storage full: chat still works in memory */ }
+  const current=conversations.find(c=>c.id===activeConversationId);
+  if(current){current.messages=history.slice(-60).map(({image,...rest})=>rest);current.updated=Date.now();if(!current.title||current.title==='Nuevo chat'){const first=history.find(m=>m.role==='user');if(first)current.title=first.text.slice(0,48);}}
+  try { localStorage.setItem(HISTORY_KEY, JSON.stringify(conversations.slice(-40))); } catch { /* storage full: chat still works in memory */ }
+  renderHistory();
+}
+function createConversation(announce=true) {
+  if(history.length) save();
+  activeConversationId=crypto.randomUUID();history=[];
+  conversations.unshift({id:activeConversationId,title:'Nuevo chat',messages:[],pinned:false,updated:Date.now()});
+  conversations=conversations.slice(0,40);save();render();
+  if(announce)setStatus('Nuevo chat listo.');
+}
+function renderHistory(){
+  const list=$('chatHistoryList');if(!list)return;list.textContent='';
+  const ordered=[...conversations].sort((a,b)=>(Number(b.pinned)-Number(a.pinned))||(b.updated-a.updated));
+  if(!ordered.length){list.textContent='Todavía no hay conversaciones anteriores.';return;}
+  ordered.forEach(c=>{const b=document.createElement('button');b.type='button';b.className='chat-history-item';b.textContent=(c.pinned?'📌 ':'')+(c.title||'Nuevo chat');b.onclick=()=>{save();activeConversationId=c.id;history=c.messages||[];render();$('chatHistoryDrawer').hidden=true;};list.append(b);});
 }
 function presentAssistantText(value) {
   return String(value || "")
@@ -133,40 +157,25 @@ async function send() {
   if (busy) return;
   const input = $('chatInput');
   const text = String(input?.value || '').trim();
-  const imageData = pendingImage;
-  if (!text && !imageData) return;
+  const attachments = pendingImage;
+  if (!text && !attachments) return;
   input.value = '';
   pendingImage = null;
   const chip = $('chatAttachmentChip');
   if (chip) chip.hidden = true;
-  push('user', text || '[Imagen adjunta]', imageData ? { image: imageData, imageAlt: 'Imagen enviada por ti' } : {});
+  push('user', text || '[Archivos adjuntos]', attachments ? { attachmentNames: attachments.map(a=>a.name) } : {});
   busy = true;
   if ($('chatSend')) $('chatSend').disabled = true;
-  setStatus(imageData ? 'Editando imagen…' : 'Pensando…');
+  setStatus('Pensando…');
   try {
-    if (imageData) {
-      const parsed = parseDataUrl(imageData);
-      if (!parsed) throw new Error('No se pudo leer la imagen adjunta.');
-      const payload = await requestImage({
-        prompt: text || 'Mejora esta imagen conservando al sujeto y su identidad.',
-        purpose: 'edit',
-        image: parsed,
-        token: await getToken(),
-        provider: 'openai',
-        openaiModel: 'gpt-image-2.6-flare',
-      });
-      const url = dataUrlFromImage(payload);
-      if (url) push('assistant', 'Imagen editada con GPT Image. Descárgala desde la sección Imágenes si deseas conservarla.', { image: url, imageAlt: 'Imagen editada' });
-      else push('assistant', payload.message || 'El editor de imágenes respondió sin archivo. Intenta con otra descripción.');
-      setStatus('Listo.');
-    } else {
+    {
       let response;
       let payload = {};
       try {
         response = await fetch('/api/chat', {
           method: 'POST',
           headers: { 'content-type': 'application/json', authorization: `Bearer ${await getToken()}` },
-          body: JSON.stringify({ messages: contextMessages() }),
+          body: JSON.stringify({ messages: contextMessages(), attachments: attachments || [] }),
         });
         try { payload = await response.json(); } catch { /* handled below */ }
       } catch {
@@ -310,30 +319,32 @@ function wire() {
   });
   $('chatVoiceCancel')?.addEventListener('click', () => finishVoice(true));
   $('chatVoiceStop')?.addEventListener('click', () => { if (recognition) recognition.stop(); });
-  $('chatImageInput')?.addEventListener('change', event => {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    if (!file.type.startsWith('image/') || file.size > 6 * 1024 * 1024) {
-      setStatus('Adjunta una imagen PNG, JPEG o WebP de hasta 6 MB.', true);
-      event.target.value = '';
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => {
-      pendingImage = String(reader.result);
-      const chip = $('chatAttachmentChip');
-      if (chip) chip.hidden = false;
-      setStatus('Imagen lista. Escribe qué deseas cambiar y envía.');
-      openChat();
-    };
-    reader.readAsDataURL(file);
-    event.target.value = '';
+  $('chatImageInput')?.addEventListener('change', async event => {
+    const files=Array.from(event.target.files||[]);if(!files.length)return;
+    if(files.length>2){setStatus('Puedes adjuntar como máximo 2 archivos por mensaje.',true);event.target.value='';return;}
+    const allowed=files.every(file=>(file.type.startsWith('image/')||file.type==='application/pdf'||file.type==='text/plain'||/\.docx?$/i.test(file.name))&&file.size<=8*1024*1024);
+    if(!allowed){setStatus('Adjunta hasta 2 fotos o documentos PDF, DOC o DOCX de máximo 8 MB cada uno.',true);event.target.value='';return;}
+    try{
+      const attachments=await Promise.all(files.map(async file=>{
+        if(file.type==='text/plain')return {name:file.name,mimeType:file.type,text:(await file.text()).slice(0,12000)};
+        const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=reject;reader.readAsDataURL(file);});
+        return {name:file.name,mimeType:file.type||'application/octet-stream',data};
+      }));
+      pendingImage=attachments;const chip=$('chatAttachmentChip');if(chip){chip.hidden=false;chip.textContent=files.length+' archivo(s) adjunto(s) listos';}
+      setStatus('Archivos listos. Escribe tu pregunta y envía.');openChat();
+    }catch{setStatus('No se pudieron leer los archivos adjuntos.',true);}
+    event.target.value='';
   });
-  $('chatClear')?.addEventListener('click', () => {
-    if (!confirm('¿Borrar el historial del chat en este dispositivo?')) return;
-    history = [];
-    save();
-    render();
+  $('chatHistoryToggle')?.addEventListener('click',()=>{$('chatHistoryDrawer').hidden=!$('chatHistoryDrawer').hidden;$('chatMoreMenu').hidden=true;renderHistory();});
+  $('chatNew')?.addEventListener('click',()=>{createConversation();$('chatMoreMenu').hidden=true;$('chatHistoryDrawer').hidden=true;});
+  $('chatMore')?.addEventListener('click',()=>{$('chatMoreMenu').hidden=!$('chatMoreMenu').hidden;$('chatHistoryDrawer').hidden=true;});
+  $('chatMoreMenu')?.addEventListener('click',event=>{
+    const action=event.target.closest('[data-chat-action]')?.dataset.chatAction;if(!action)return;
+    const current=conversations.find(c=>c.id===activeConversationId);if(!current)return;
+    if(action==='rename'){const name=prompt('Nombre para esta conversación:',current.title||'Chat');if(name?.trim())current.title=name.trim().slice(0,70);}
+    if(action==='pin'){current.pinned=!current.pinned;}
+    if(action==='delete'){if(!confirm('¿Eliminar solamente esta conversación?'))return;conversations=conversations.filter(c=>c.id!==activeConversationId);const next=conversations.sort((a,b)=>b.updated-a.updated)[0];if(next){activeConversationId=next.id;history=next.messages||[];}else{history=[];createConversation(false);}}
+    save();render();$('chatMoreMenu').hidden=true;
   });
   window.addEventListener('nexaone:auth', event => {
     auth = event.detail;
@@ -348,6 +359,7 @@ function wire() {
 }
 load();
 render();
+renderHistory();
 setMode('local');
 $('chatQuick').innerHTML = QUICK.map(p => `<button type="button" data-chat-prompt="${p.replace(/"/g, '&quot;')}">${p}</button>`).join('');
 wire();
