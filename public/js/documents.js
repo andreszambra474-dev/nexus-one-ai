@@ -13,6 +13,7 @@ function markdownToHtml(source) {
       const cells=line.trim().replace(/^\||\|$/g,'').split('|').map(x=>x.trim());
       html+='<table><tr>'+cells.map(x=>'<td>'+escapeHtml(x)+'</td>').join('')+'</tr></table>';continue;
     }
+    if(line.trim()==='[[PAGE_BREAK]]'){closeList();html+='<div class="page-break"></div>';continue;}
     if(/^#{1,3}\s/.test(line)){closeList();const level=line.match(/^#+/)[0].length;const heading=escapeHtml(line.replace(/^#+\s*/,''));html+='<h'+level+'>'+heading+'</h'+level+'>';continue;}
     if(/^\s*[-*•]\s+/.test(line)){if(!list){html+='<ul>';list=true;}html+='<li>'+escapeHtml(line.replace(/^\s*[-*•]\s+/,''))+'</li>';continue;}
     closeList();if(!line.trim()){html+='<div class="space"></div>';continue;}
@@ -28,7 +29,7 @@ function documentHtml(content,title='Documento NexaOne AI') {
   'h1{font-size:27pt;line-height:1.16;color:#17243b;margin:7mm 0 3mm}h2{font-size:17pt;color:#213b5b;border-bottom:1px solid #d9c79e;padding-bottom:3mm;margin:9mm 0 4mm}'+
   'h3{font-size:13pt;color:#92713b;margin:6mm 0 2mm}p{margin:0 0 3.5mm;text-align:justify}li{margin:0 0 2mm}ul{padding-left:7mm}'+
   'table{width:100%;border-collapse:collapse;margin:5mm 0;font-size:10pt}td{border:1px solid #d7deea;padding:7px;vertical-align:top}tr:first-child td{background:#edf2f8;font-weight:bold}'+
-  'pre{white-space:pre-wrap;background:#f1f4f8;border-left:3px solid #c8a35f;padding:10px;font-size:9pt}.space{height:2mm}footer{margin-top:12mm;border-top:1px solid #d8deea;padding-top:4mm;color:#788397;font-size:8pt}</style></head><body>'+
+  'pre{white-space:pre-wrap;background:#f1f4f8;border-left:3px solid #c8a35f;padding:10px;font-size:9pt}.space{height:2mm}.page-break{break-before:page;page-break-before:always}footer{margin-top:12mm;border-top:1px solid #d8deea;padding-top:4mm;color:#788397;font-size:8pt}</style></head><body>'+
   '<div class="cover"><div class="eyebrow">NexaOne AI · Documento generado con inteligencia artificial</div><h1>'+safeTitle+'</h1><p>Contenido estructurado y editable</p></div>'+
   markdownToHtml(content)+'<footer>NexaOne AI · Documento preparado para revisión y uso personal.</footer></body></html>';
 }
