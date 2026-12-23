@@ -68,6 +68,7 @@ function presentAssistantText(value) {
     .replace(/\*{1,2}/g, "")
     .replace(/_{1,2}/g, "")
     .replace(/\x60([^\x60]+)\x60/g, "$1")
+    .replace(/\[\[PAGE_BREAK\]\]/g, "")
     .replace(/^\s*---+\s*$/gm, "")
     .trim();
 }
