@@ -1,6 +1,7 @@
 import { localChatReply } from './chat-local.js';
 import { requestImage, parseDataUrl, dataUrlFromImage, demoWelcomeImage } from './image-service.js';
 import { safeError } from './storage.js';
+import { exportNexaDocument } from './documents.js';
 
 const $ = id => document.getElementById(id);
 const HISTORY_KEY = 'nexaone-chat-v3';
@@ -86,7 +87,7 @@ function render() {
     empty.textContent = 'Hola, soy NexaOne AI. ¿Qué te gustaría hacer hoy? Puedes escribirme o dictar tu mensaje.';
     log.append(empty);
   }
-  for (const item of history) {
+  for (const [itemIndex, item] of history.entries()) {
     const wrap = document.createElement('div');
     wrap.className = `chat-msg ${item.role === 'user' ? 'user' : 'assistant'}`;
     const bubble = document.createElement('div');
@@ -128,6 +129,12 @@ function render() {
         $('chatPanel').hidden = true;
       };
       actions.append(copy, use);
+      const previousUser=history.slice(0,itemIndex).reverse().find(m=>m.role==='user');
+      if(previousUser && /\b(pdf|word|documento|document)\b/i.test(previousUser.text||'')){
+        const pdf=document.createElement('button');pdf.type='button';pdf.textContent='Crear PDF';pdf.onclick=()=>exportNexaDocument(item.text,'pdf');
+        const word=document.createElement('button');word.type='button';word.textContent='Descargar Word';word.onclick=()=>exportNexaDocument(item.text,'doc');
+        actions.append(pdf,word);
+      }
       bubble.append(actions);
     }
     wrap.append(bubble);
