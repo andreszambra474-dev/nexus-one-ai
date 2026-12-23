@@ -107,15 +107,22 @@ export function normalizeMessages(input) {
   });
 }
 
-export function buildChatRequest(messages, { maxOutputTokens = 1400, tool = null } = {}) {
+export function buildChatRequest(messages, { maxOutputTokens = 1400, tool = null, attachments = [] } = {}) {
   const system = tool?.id
     ? `${NEXAONE_SYSTEM_PROMPT}\n\n${buildToolPrompt(tool.id, tool.fields, tool.currency)}`
     : NEXAONE_SYSTEM_PROMPT;
   return {
     systemInstruction: { parts: [{ text: system }] },
-    contents: normalizeMessages(messages).map(m => ({
+    contents: normalizeMessages(messages).map((m, index, all) => ({
       role: m.role,
-      parts: [{ text: m.content }],
+      parts: [
+        { text: m.content },
+        ...(index === all.length - 1 ? attachments.flatMap(file => {
+          if (file.text) return [{ text: `Contenido del archivo ${cleanText(file.name,120)}:\\n${cleanText(file.text,12000)}` }];
+          if (file.data && /^(image\\/(png|jpeg|webp)|application\\/pdf)$/.test(file.mimeType || '')) return [{ inlineData: { mimeType: file.mimeType, data: file.data } }];
+          return [];
+        }) : []),
+      ],
     })),
     generationConfig: {
       maxOutputTokens,
