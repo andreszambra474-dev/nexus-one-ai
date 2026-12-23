@@ -96,6 +96,7 @@ function render() {
     text.className = 'chat-text';
     text.textContent = item.role === "assistant" ? presentAssistantText(item.text) : item.text;
     bubble.append(text);
+    if (item.attachmentNames?.length) { const names=document.createElement('p');names.className='chat-attachment-names';names.textContent='Adjuntos: '+item.attachmentNames.join(', ');bubble.append(names); }
     if (item.image) {
       const img = document.createElement('img');
       img.className = 'chat-image';
@@ -279,7 +280,6 @@ function closeChat() {
 }
 function wire() {
   $('chatFab')?.addEventListener('click', () => $('chatPanel').hidden ? openChat() : closeChat());
-  $('chatClose')?.addEventListener('click', closeChat);
   $('chatClose')?.addEventListener('click', closeChat);
   $('chatSend')?.addEventListener('click', send);
   $('chatInput')?.addEventListener('keydown', event => {
