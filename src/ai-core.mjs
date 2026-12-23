@@ -119,7 +119,7 @@ export function buildChatRequest(messages, { maxOutputTokens = 1400, tool = null
         { text: m.content },
         ...(index === all.length - 1 ? attachments.flatMap(file => {
           if (file.text) return [{ text: `Contenido del archivo ${cleanText(file.name,120)}:\\n${cleanText(file.text,12000)}` }];
-          if (file.data && /^(image\\/(png|jpeg|webp)|application\\/pdf)$/.test(file.mimeType || '')) return [{ inlineData: { mimeType: file.mimeType, data: file.data } }];
+          if (file.data && /^(image\/(png|jpeg|webp)|application\/pdf)$/.test(file.mimeType || '')) return [{ inlineData: { mimeType: file.mimeType, data: file.data } }];
           return [];
         }) : []),
       ],
