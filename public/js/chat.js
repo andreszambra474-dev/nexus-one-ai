@@ -115,7 +115,7 @@ function renderHistory(){
   const list=$('chatHistoryList');if(!list)return;list.textContent='';
   const ordered=[...conversations].sort((a,b)=>(Number(b.pinned)-Number(a.pinned))||(b.updated-a.updated));
   if(!ordered.length){list.textContent='Todavía no hay conversaciones anteriores.';return;}
-  ordered.forEach(c=>{const b=document.createElement('button');b.type='button';b.className='chat-history-item';b.textContent=(c.pinned?'📌 ':'')+(c.title||'Nuevo chat');b.onclick=()=>{save();activeConversationId=c.id;history=c.messages||[];render();$('chatHistoryDrawer').hidden=true;};list.append(b);});
+  ordered.forEach(c=>{const b=document.createElement('button');b.type='button';b.className='chat-history-item';b.textContent=(c.pinned?'📌 ':'')+(c.title||'Nuevo chat');b.onclick=()=>{save();activeConversationId=c.id;history=c.messages||[];render();setHistoryDrawer(false);};list.append(b);});
 }
 function presentAssistantText(value) {
   return String(value || "")
@@ -324,15 +324,52 @@ async function maybeWelcome(detail, force = false) {
     welcomeInFlight.delete(detail.uid);
   }
 }
+function setHistoryDrawer(open) {
+  const drawer=$('chatHistoryDrawer');
+  if(!drawer)return;
+  drawer.hidden=!open;
+  const backdrop=$('chatHistoryBackdrop');if(backdrop)backdrop.hidden=!open;
+  $('chatHistoryToggle')?.setAttribute('aria-expanded',String(open));
+}
+function returnToMainMenu() {
+  setHistoryDrawer(false);
+  if($('chatMoreMenu'))$('chatMoreMenu').hidden=true;
+  closeChat();
+  window.go?.('home');
+}
+function wireHistoryGestures() {
+  const panel=$('chatPanel');if(!panel)return;
+  let start=null;
+  panel.addEventListener('touchstart',event=>{
+    const touch=event.touches?.[0];if(!touch)return;
+    start={x:touch.clientX,y:touch.clientY,drawerOpen:!$('chatHistoryDrawer').hidden};
+  },{passive:true});
+  panel.addEventListener('touchend',event=>{
+    if(!start)return;
+    const touch=event.changedTouches?.[0];
+    if(touch){
+      const dx=touch.clientX-start.x,dy=touch.clientY-start.y;
+      if(Math.abs(dx)>65&&Math.abs(dy)<85){
+        if(!start.drawerOpen&&start.x<=32&&dx>0)setHistoryDrawer(true);
+        else if(start.drawerOpen&&dx<0)setHistoryDrawer(false);
+      }
+    }
+    start=null;
+  },{passive:true});
+  panel.addEventListener('touchcancel',()=>{start=null;},{passive:true});
+}
 function openChat() {
   const panel = $('chatPanel');
   if (!panel) return;
+  setHistoryDrawer(false);
   panel.hidden = false;
   document.body.classList.add('chat-open');
   if ($('chatFab')) $('chatFab').setAttribute('aria-expanded', 'true');
   if ($('chatInput')) $('chatInput').focus();
 }
 function closeChat() {
+  setHistoryDrawer(false);
+  if($('chatMoreMenu'))$('chatMoreMenu').hidden=true;
   const panel = $('chatPanel');
   if (panel) panel.hidden = true;
   document.body.classList.remove('chat-open');
@@ -404,9 +441,12 @@ function wire() {
     }catch{setStatus('No se pudieron leer los archivos adjuntos.',true);}
     event.target.value='';
   });
-  $('chatHistoryToggle')?.addEventListener('click',()=>{$('chatHistoryDrawer').hidden=!$('chatHistoryDrawer').hidden;$('chatMoreMenu').hidden=true;renderHistory();});
-  $('chatNew')?.addEventListener('click',()=>{createConversation();$('chatMoreMenu').hidden=true;$('chatHistoryDrawer').hidden=true;});
-  $('chatMore')?.addEventListener('click',()=>{$('chatMoreMenu').hidden=!$('chatMoreMenu').hidden;$('chatHistoryDrawer').hidden=true;});
+  $('chatHistoryToggle')?.addEventListener('click',()=>{setHistoryDrawer($('chatHistoryDrawer').hidden);$('chatMoreMenu').hidden=true;renderHistory();});
+  $('chatHistoryBackdrop')?.addEventListener('click',()=>setHistoryDrawer(false));
+  $('chatReturnHome')?.addEventListener('click',returnToMainMenu);
+  wireHistoryGestures();
+  $('chatNew')?.addEventListener('click',()=>{createConversation();$('chatMoreMenu').hidden=true;setHistoryDrawer(false);});
+  $('chatMore')?.addEventListener('click',()=>{$('chatMoreMenu').hidden=!$('chatMoreMenu').hidden;setHistoryDrawer(false);});
   $('chatMoreMenu')?.addEventListener('click',event=>{
     const action=event.target.closest('[data-chat-action]')?.dataset.chatAction;if(!action)return;
     const current=conversations.find(c=>c.id===activeConversationId);if(!current)return;

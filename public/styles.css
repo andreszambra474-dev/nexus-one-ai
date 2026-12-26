@@ -239,3 +239,11 @@ body{overflow-x:hidden}
 .chat-head-actions #chatMore svg{width:22px;height:22px}
 .chat-composer textarea{width:100%;min-width:0;min-height:42px;max-height:160px;overflow-y:hidden;white-space:pre-wrap;overflow-wrap:anywhere}
 .chat-composer{min-width:0}
+
+
+/* Chat history drawer: tap outside, swipe gestures and main-menu shortcut. */
+.chat-history-backdrop{position:absolute;z-index:33;inset:64px 0 0;border:0;padding:0;background:#0005;touch-action:pan-y}
+.chat-history-backdrop[hidden]{display:none}
+.chat-history-drawer{z-index:34;touch-action:pan-y}
+.chat-return-home{display:block;width:100%;margin:0 0 12px;padding:10px 11px;text-align:left;border:1px solid var(--border);border-radius:10px;background:var(--button);color:var(--text);font:inherit;font-size:13px}
+#chatHistoryToggle[aria-expanded="true"]{background:var(--accent);color:var(--accent-ink)}
