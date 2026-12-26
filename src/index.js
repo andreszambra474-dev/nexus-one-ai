@@ -326,13 +326,58 @@ async function handleImage(request, env) {
   }
 }
 
+async function handleConversations(request, env) {
+  if (!env.DB) return reply({ error: "El almacenamiento D1 todavía no está vinculado a este Worker.", code: "D1_BINDING_MISSING" }, 503);
+  const bearer = (request.headers.get("authorization") || "").match(/^Bearer (.+)$/i)?.[1] || "";
+  let identity;
+  try { identity = await verifyFirebaseToken(bearer, env); }
+  catch { return reply({ error: "Inicia sesión nuevamente para acceder a tu historial." }, 401); }
+  const url = new URL(request.url);
+  if (request.method === "GET") {
+    const result = await env.DB.prepare(
+      "SELECT id, title, pinned, messages_json, updated_at FROM conversations WHERE user_uid = ? ORDER BY pinned DESC, updated_at DESC LIMIT 40"
+    ).bind(identity.uid).all();
+    return reply({ conversations: (result.results || []).map(row => ({
+      id: row.id, title: row.title, pinned: Boolean(row.pinned),
+      messages: JSON.parse(row.messages_json || "[]"), updated: Number(row.updated_at),
+    })) });
+  }
+  if (request.method === "DELETE") {
+    const id = url.searchParams.get("id") || "";
+    if (!/^[A-Za-z0-9_-]{8,80}$/.test(id)) return reply({ error: "Identificador de conversación no válido." }, 400);
+    await env.DB.prepare("DELETE FROM conversations WHERE user_uid = ? AND id = ?").bind(identity.uid, id).run();
+    return reply({ deleted: true });
+  }
+  if (request.method === "PUT") {
+    let body;
+    try { body = await request.json(); } catch { return reply({ error: "JSON no válido." }, 400); }
+    const item = body?.conversation;
+    if (!item || !/^[A-Za-z0-9_-]{8,80}$/.test(String(item.id || ""))) return reply({ error: "Conversación no válida." }, 400);
+    if (!Array.isArray(item.messages) || item.messages.length > 60) return reply({ error: "El historial supera el límite permitido." }, 400);
+    const messages = item.messages.map(message => ({
+      role: message?.role === "user" ? "user" : "assistant",
+      text: cleanText(message?.text, 12000),
+      at: Number(message?.at) || Date.now(),
+      ...(Array.isArray(message?.attachmentNames) ? { attachmentNames: message.attachmentNames.slice(0, 2).map(name => cleanText(name, 120)) } : {}),
+    }));
+    const serialized = JSON.stringify(messages);
+    if (serialized.length > 300000) return reply({ error: "Esta conversación es demasiado grande para sincronizarse." }, 413);
+    const now = Math.max(0, Math.min(Number(item.updated) || Date.now(), Date.now() + 60000));
+    await env.DB.prepare(
+      "INSERT INTO conversations (user_uid, id, title, pinned, messages_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(user_uid, id) DO UPDATE SET title=excluded.title, pinned=excluded.pinned, messages_json=excluded.messages_json, updated_at=excluded.updated_at"
+    ).bind(identity.uid, item.id, cleanText(item.title || "Nuevo chat", 70) || "Nuevo chat", item.pinned ? 1 : 0, serialized, now, now).run();
+    return reply({ saved: true, id: item.id, updated: now });
+  }
+  return reply({ error: "Método no permitido." }, 405);
+}
+
 async function route(request, env) {
   const url = new URL(request.url);
   if (url.pathname === "/api/health") {
     if (!["GET", "HEAD"].includes(request.method)) return reply({ error: "Método no permitido." }, 405);
     return handleHealth(env);
   }
-  if (url.pathname === "/api/chat") return handleChat(request, env);
+  if (url.pathname === "/api/chat") return handleChat(request, env);\n  if (url.pathname === "/api/conversations") return handleConversations(request, env);
   if (url.pathname === "/api/generate-image") return handleImage(request, env);
   return env.ASSETS.fetch(request);
 }
