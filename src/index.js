@@ -377,7 +377,8 @@ async function route(request, env) {
     if (!["GET", "HEAD"].includes(request.method)) return reply({ error: "Método no permitido." }, 405);
     return handleHealth(env);
   }
-  if (url.pathname === "/api/chat") return handleChat(request, env);\n  if (url.pathname === "/api/conversations") return handleConversations(request, env);
+  if (url.pathname === "/api/chat") return handleChat(request, env);
+  if (url.pathname === "/api/conversations") return handleConversations(request, env);
   if (url.pathname === "/api/generate-image") return handleImage(request, env);
   return env.ASSETS.fetch(request);
 }
