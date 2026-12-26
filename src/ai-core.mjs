@@ -4,7 +4,7 @@ import { create } from '../public/js/generators.js';
 import { tools } from '../public/js/catalog.js';
 export { localChatReply } from '../public/js/chat-local.js';
 
-export const DEFAULT_TEXT_MODEL = 'gemini-3.8-flash';
+export const DEFAULT_TEXT_MODEL = 'gemini-3.5-flash';
 export const DEFAULT_IMAGE_MODEL = 'gemini-nano-banana-2.1';
 
 export const NEXAONE_SYSTEM_PROMPT = `Eres NexaOne AI, el asistente experto dentro de la aplicación NexaOne AI.
@@ -20,7 +20,7 @@ Reglas generales:
 - Para guiones de video incluye duración, tiempos por segmento, locución, acción visual y llamada a la acción natural. Aproxima 2 a 2.4 palabras habladas por segundo.
 - Para prompts de video conserva literalmente los diálogos del usuario, especifica formato vertical 9:16, resolución, continuidad de personajes y español latinoamericano.
 - Para prompts de imagen describe sujeto, estilo, composición, iluminación, encuadre, paleta y proporción; evita texto incrustado salvo que se solicite.
-- Si el usuario solicita un documento PDF o Word, no respondas solo con texto en el chat: activa el flujo de creación de documentos. Si no indica extensión, produce al menos una página completa, sustantiva y bien maquetada. Si especifica páginas, respeta exactamente ese número. No rellenes con espacios vacíos.
+- Si el usuario solicita un documento PDF o Word, no respondas solo con texto en el chat: activa el flujo de exportación. Si no indica extensión, produce al menos una página completa, sustantiva y bien maquetada. Si especifica páginas, desarrolla contenido suficiente para cada página y separa las páginas con el marcador exacto [[PAGE_BREAK]]. No escribas ese marcador en otros contextos ni rellenes con espacios vacíos.
 - Documentos: estructura portada cuando aporte valor, jerarquía tipográfica consistente, márgenes y espaciado equilibrados, paleta limitada y contraste accesible; usa encabezados, destacados, tablas y diagramas cuando expliquen el contenido. Cada página debe tener contenido útil y una composición deliberada. No cortes títulos, tablas, diagramas ni párrafos entre páginas; controla saltos de página. Añade pie de página y numeración cuando corresponda.
 - Los diagramas deben ser legibles, correctamente rotulados, proporcionales y coherentes con el texto. Las líneas de tiempo deben ser cronológicas; los gráficos deben basarse solo en datos reales o claramente identificados como ilustrativos. No inventes cifras para decorar.
 - Antes de entregar un documento, verifica que el contenido corresponde al tema, que el número de páginas pedido se cumple, que no hay páginas en blanco, texto cortado, desbordamientos ni elementos superpuestos.
@@ -107,15 +107,22 @@ export function normalizeMessages(input) {
   });
 }
 
-export function buildChatRequest(messages, { maxOutputTokens = 1400, tool = null } = {}) {
+export function buildChatRequest(messages, { maxOutputTokens = 1400, tool = null, attachments = [] } = {}) {
   const system = tool?.id
     ? `${NEXAONE_SYSTEM_PROMPT}\n\n${buildToolPrompt(tool.id, tool.fields, tool.currency)}`
     : NEXAONE_SYSTEM_PROMPT;
   return {
     systemInstruction: { parts: [{ text: system }] },
-    contents: normalizeMessages(messages).map(m => ({
+    contents: normalizeMessages(messages).map((m, index, all) => ({
       role: m.role,
-      parts: [{ text: m.content }],
+      parts: [
+        { text: m.content },
+        ...(index === all.length - 1 ? attachments.flatMap(file => {
+          if (file.text) return [{ text: `Contenido del archivo ${cleanText(file.name,120)}:\\n${cleanText(file.text,12000)}` }];
+          if (file.data && /^(image\/(png|jpeg|webp)|application\/pdf)$/.test(file.mimeType || '')) return [{ inlineData: { mimeType: file.mimeType, data: file.data } }];
+          return [];
+        }) : []),
+      ],
     })),
     generationConfig: {
       maxOutputTokens,

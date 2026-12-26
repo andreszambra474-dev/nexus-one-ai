@@ -47,6 +47,15 @@ async function handleChat(request, env) {
   try { messages = normalizeMessages(body.messages); }
   catch (error) { return reply({ error: error.message }, 400); }
 
+  if (Array.isArray(body.attachments) && body.attachments.length > 2) return reply({ error: "Puedes adjuntar como máximo 2 archivos por mensaje." }, 400);
+  const attachments = Array.isArray(body.attachments) ? body.attachments : [];
+  for (const file of attachments) {
+    const mime = String(file?.mimeType || ""), data = String(file?.data || ""), text = String(file?.text || "");
+    if (!/^(image\/(png|jpeg|webp)|application\/pdf|text\/plain)$/.test(mime)
+      || (data && (!/^[A-Za-z0-9+/=]+$/.test(data) || data.length > 11_000_000)) || text.length > 12_000) {
+      return reply({ error: "Adjunto no compatible o demasiado grande. Usa imágenes, PDF o TXT de hasta 8 MB." }, 400);
+    }
+  }
   const tool = body.tool?.id ? {
     id: String(body.tool.id).slice(0, 40),
     fields: body.tool.fields && typeof body.tool.fields === "object" && !Array.isArray(body.tool.fields) ? body.tool.fields : {},
@@ -72,9 +81,8 @@ async function handleChat(request, env) {
   }
 
   try {
-    const modelTier = body.modelTier === "lite" ? "lite" : "standard";
-    const result = await callGeminiText(messages, tool, env, modelTier);
-    return reply({ mode: "gemini", tier: modelTier, model: result.model, text: result.text, attemptedModels: result.attemptedModels, usage: result.usage });
+    const result = await callGeminiText(messages, tool, env, "standard", attachments);
+    return reply({ mode: "gemini", tier: "standard", model: result.model, text: result.text, attemptedModels: result.attemptedModels, usage: result.usage });
   } catch (error) {
     return reply({
       mode: "local",
@@ -88,11 +96,10 @@ async function handleChat(request, env) {
 }
 
 const DEFAULT_TEXT_FALLBACKS = Object.freeze([
+  "gemini-3.5-flash",
+  "gemini-3.6-flash",
   "gemini-3.8-flash",
   "gemini-4-hydrogen",
-  "gemini-3.6-flash",
-  "gemini-3.5-flash",
-  "gemini-3.5-flash-lite",
 ]);
 // Google no publica un modelo llamado Gemini 4 Lite. Para el nivel Lite
 // se utiliza el modelo oficial de bajo consumo y luego los respaldos estándar.
@@ -102,11 +109,11 @@ function textModelCandidates(env, tier = "standard") {
   const configured = String(env.GEMINI_TEXT_MODELS || "")
     .split(",").map(value => value.trim()).filter(Boolean);
   const primary = String(env.GEMINI_TEXT_MODEL || "").trim();
-  const standard = [...(configured.length ? configured : (primary ? [primary] : [])), ...DEFAULT_TEXT_FALLBACKS];
+  const standard = [...DEFAULT_TEXT_FALLBACKS];
   const requested = tier === "lite"
     ? [...LITE_TEXT_MODELS, ...standard]
     : standard;
-  return [...new Set(requested)].slice(0, 8);
+  return [...new Set(requested)].slice(0, 4);
 }
 
 function isRetryableGeminiError(error) {
@@ -116,7 +123,7 @@ function isRetryableGeminiError(error) {
     || /network|fetch failed|timeout|abort|EMPTY_GEMINI_RESPONSE/i.test(message);
 }
 
-async function callGeminiText(messages, tool, env, tier = "standard") {
+async function callGeminiText(messages, tool, env, tier = "standard", attachments = []) {
   const models = textModelCandidates(env, tier);
   const attemptedModels = [];
   let lastError = new Error("GEMINI_ERROR");
@@ -134,8 +141,9 @@ async function callGeminiText(messages, tool, env, tier = "standard") {
             signal: controller.signal,
             headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
             body: JSON.stringify(buildChatRequest(messages, {
-              maxOutputTokens: Number(env.GEMINI_MAX_OUTPUT_TOKENS) || 2200,
+              maxOutputTokens: Number(env.GEMINI_MAX_OUTPUT_TOKENS) || (messages.some(m => /\b(pdf|word|documento|document)\b/i.test(m.content)) ? 6500 : 2200),
               tool,
+              attachments,
             })),
           },
         );

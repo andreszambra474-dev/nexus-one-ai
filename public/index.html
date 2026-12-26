@@ -252,11 +252,11 @@
 </main>
 <section id="chatPanel" class="chat-panel" hidden aria-label="Asistente NexaOne AI">
 <header class="chat-head">
-<button id="chatClose" class="chat-icon chat-back" type="button" aria-label="Cerrar chat">×</button>
+<button id="chatHistoryToggle" class="chat-icon chat-back" type="button" aria-label="Ver chats anteriores">☰</button>
 <div class="chat-title"><strong>✦ NexaOne AI</strong><span>¿En qué puedo ayudarte?</span><span id="chatMode" hidden></span><span id="chatAuth" hidden></span></div>
-<button id="chatClear" class="chat-icon" type="button" title="Nuevo chat" aria-label="Nuevo chat">＋</button>
+<div class="chat-head-actions"><button id="chatClose" class="chat-icon" type="button" aria-label="Cerrar chat">×</button><button id="chatNew" class="chat-icon" type="button" title="Nuevo chat" aria-label="Nuevo chat">▱✎</button><button id="chatMore" class="chat-icon" type="button" title="Más opciones" aria-label="Más opciones">＋</button></div>
 </header>
-<div id="chatLog" class="chat-log" role="log" aria-live="polite"></div>
+<aside id="chatHistoryDrawer" class="chat-history-drawer" hidden><div class="chat-history-title">Chats anteriores</div><div id="chatHistoryList"></div></aside><div id="chatMoreMenu" class="chat-more-menu" hidden><button type="button" data-chat-action="rename">Renombrar chat</button><button type="button" data-chat-action="pin">Fijar / desfijar chat</button><button type="button" data-chat-action="delete">Eliminar chat</button></div><div id="chatLog" class="chat-log" role="log" aria-live="polite"></div>
 <div id="chatQuick" class="chat-quick"></div>
 <p id="chatStatus" class="chat-status" role="status" aria-live="polite"></p>
 <div id="chatAttachmentChip" class="chat-chip" hidden>Imagen adjunta lista</div>
@@ -267,15 +267,15 @@
 <button id="chatVoiceStop" class="chat-voice-stop" type="button" aria-label="Terminar dictado">■</button>
 </div>
 <div class="chat-composer">
-<input id="chatImageInput" class="hidden" type="file" accept="image/png,image/jpeg,image/webp">
-<button id="chatAttach" class="chat-icon" type="button" title="Adjuntar imagen" aria-label="Adjuntar imagen">＋</button>
-<button id="chatMic" class="chat-icon" type="button" title="Dictar mensaje" aria-label="Dictar mensaje">⌁</button>
+<input id="chatImageInput" class="hidden" type="file" accept="image/png,image/jpeg,image/webp,application/pdf,text/plain,.txt" multiple>
+<button id="chatAttach" class="chat-icon" type="button" title="Adjuntar fotos o documentos" aria-label="Adjuntar fotos o documentos">＋</button>
+<button id="chatMic" class="chat-icon" type="button" title="Dictar mensaje" aria-label="Dictar mensaje"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4m-4 0h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
 <textarea id="chatInput" rows="1" maxlength="6000" placeholder="Escribe un mensaje…" aria-label="Escribe un mensaje"></textarea>
 <button id="chatSend" class="chat-send" type="button" aria-label="Enviar mensaje">↑</button>
 </div>
 </div>
 </section>
-<button id="chatFab" class="chat-fab" type="button" aria-expanded="false" aria-controls="chatPanel" aria-label="Abrir Nexa AI">✦</button><nav class="bottom" aria-label="Navegación principal">
+<div id="authGate" class="auth-gate"><div class="auth-gate-card"><div class="brand">✦ NexaOne AI</div><h1>Tu espacio de inteligencia artificial</h1><p>Inicia sesión para acceder a tus herramientas y conversaciones.</p><button id="authGoogleGate" class="soft gold" type="button">Continuar con Google</button><button id="authGuestGate" class="soft" type="button">Continuar como invitado</button><p id="authGateStatus" role="status"></p></div></div><button id="chatFab" class="chat-fab" type="button" aria-expanded="false" aria-controls="chatPanel" aria-label="Abrir Nexa AI">✦</button><nav class="bottom" aria-label="Navegación principal">
 <button id="bhome" class="on" onclick="go('home')"><span aria-hidden="true">⌂</span><span>Inicio</span></button>
 <button id="btools" onclick="go('tools')"><span aria-hidden="true">▦</span><span>Herramientas</span></button>
 <button id="bimages" onclick="go('images')"><span aria-hidden="true">▧</span><span>Imágenes</span></button>
