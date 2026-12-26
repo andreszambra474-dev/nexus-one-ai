@@ -25,6 +25,8 @@ let pendingImage = null;
 let mode = 'unknown';
 let recognition = null;
 let voiceDraft = '';
+let remoteSyncTimer = null;
+let remoteSyncReady = false;
 const welcomeInFlight = new Set();
 
 function load() {
@@ -45,6 +47,62 @@ function save() {
   if(current){current.messages=history.slice(-60).map(({image,...rest})=>rest);current.updated=Date.now();if(!current.title||current.title==='Nuevo chat'){const first=history.find(m=>m.role==='user');if(first)current.title=first.text.slice(0,48);}}
   try { localStorage.setItem(HISTORY_KEY, JSON.stringify(conversations.slice(-40))); } catch { /* storage full: chat still works in memory */ }
   renderHistory();
+  if (remoteSyncReady && current) {
+    clearTimeout(remoteSyncTimer);
+    remoteSyncTimer = setTimeout(() => syncConversation(current), 500);
+  }
+}
+async function syncConversation(conversation) {
+  const token = await getToken();
+  if (!token || !conversation?.id) return;
+  try {
+    await fetch('/api/conversations', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+      body: JSON.stringify({ conversation: {
+        id: conversation.id, title: conversation.title || 'Nuevo chat',
+        pinned: Boolean(conversation.pinned), updated: Number(conversation.updated) || Date.now(),
+        messages: (conversation.messages || []).slice(-60).map(({image,...message}) => message),
+      } }),
+    });
+  } catch { /* El historial local sigue disponible si la red falla. */ }
+}
+async function syncRemoteHistory(detail) {
+  if (!detail?.uid || !detail.getToken) return;
+  const token = await detail.getToken();
+  if (!token) return;
+  try {
+    const response = await fetch('/api/conversations', { headers: { authorization: `Bearer ${token}` } });
+    if (!response.ok) return;
+    const payload = await response.json();
+    if (!Array.isArray(payload.conversations)) return;
+    const byId = new Map(conversations.map(item => [item.id, item]));
+    for (const remote of payload.conversations) {
+      const local = byId.get(remote.id);
+      if (!local || Number(remote.updated) > Number(local.updated)) byId.set(remote.id, remote);
+    }
+    conversations = [...byId.values()].sort((a,b)=>(Number(b.pinned)-Number(a.pinned)) || (b.updated-a.updated)).slice(0,40);
+    const active = conversations.find(item => item.id === activeConversationId);
+    if (active) history = active.messages || [];
+    else if (!history.length && conversations[0]) { activeConversationId = conversations[0].id; history = conversations[0].messages || []; }
+    try { localStorage.setItem(HISTORY_KEY, JSON.stringify(conversations)); } catch {}
+    remoteSyncReady = true;
+    render(); renderHistory();
+    for (const item of conversations) syncConversation(item);
+  } catch { /* Sin D1, el chat continúa con historial local. */ }
+}
+async function deleteRemoteConversation(id) {
+  const token = await getToken();
+  if (!token || !id) return;
+  try { await fetch('/api/conversations?id=' + encodeURIComponent(id), { method:'DELETE', headers:{ authorization:`Bearer ${token}` } }); } catch {}
+}
+function resizeComposer() {
+  const input = $('chatInput');
+  if (!input) return;
+  input.style.height = 'auto';
+  const height = Math.min(input.scrollHeight, 160);
+  input.style.height = height + 'px';
+  input.style.overflowY = input.scrollHeight > 160 ? 'auto' : 'hidden';
 }
 function createConversation(announce=true) {
   if(history.length) save();
@@ -169,6 +227,7 @@ async function send() {
   const attachments = pendingImage;
   if (!text && !attachments) return;
   input.value = '';
+  resizeComposer();
   pendingImage = null;
   const chip = $('chatAttachmentChip');
   if (chip) chip.hidden = true;
@@ -281,8 +340,9 @@ function closeChat() {
 }
 function wire() {
   $('chatFab')?.addEventListener('click', () => $('chatPanel').hidden ? openChat() : closeChat());
-  $('chatClose')?.addEventListener('click', closeChat);
   $('chatSend')?.addEventListener('click', send);
+  $('chatInput')?.addEventListener('input', resizeComposer);
+  resizeComposer();
   $('chatInput')?.addEventListener('keydown', event => {
     if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); send(); }
   });
@@ -301,7 +361,7 @@ function wire() {
     recognition = null;
     if (voiceControls) voiceControls.hidden = true;
     if ($('chatMic')) $('chatMic').hidden = false;
-    if ($('chatInput')) $('chatInput').disabled = false;
+    if ($('chatInput')) { $('chatInput').disabled = false; resizeComposer(); }
     if (!cancel) { $('chatInput')?.focus(); setStatus(''); }
   };
   $('chatMic')?.addEventListener('click', () => {
@@ -316,13 +376,13 @@ function wire() {
     recognition.onresult = event => {
       let transcript = '';
       for (let i = 0; i < event.results.length; i++) transcript += event.results[i][0]?.transcript || '';
-      if ($('chatInput')) $('chatInput').value = [voiceDraft.trim(), transcript.trim()].filter(Boolean).join(' ');
+      if ($('chatInput')) { $('chatInput').value = [voiceDraft.trim(), transcript.trim()].filter(Boolean).join(' '); resizeComposer(); }
     };
     recognition.onerror = () => { setStatus('No se pudo acceder al micrófono. Revisa el permiso del navegador.', true); finishVoice(true); };
     recognition.onend = () => { if (recognition) finishVoice(false); };
     if (voiceControls) voiceControls.hidden = false;
     $('chatMic').hidden = true;
-    $('chatInput').disabled = true;
+    $('chatInput').disabled = false;
     setStatus('');
     try { recognition.start(); } catch { finishVoice(true); setStatus('No se pudo iniciar el micrófono.', true); }
   });
@@ -352,7 +412,7 @@ function wire() {
     const current=conversations.find(c=>c.id===activeConversationId);if(!current)return;
     if(action==='rename'){const name=prompt('Nombre para esta conversación:',current.title||'Chat');if(name?.trim())current.title=name.trim().slice(0,70);}
     if(action==='pin'){current.pinned=!current.pinned;}
-    if(action==='delete'){if(!confirm('¿Eliminar solamente esta conversación?'))return;conversations=conversations.filter(c=>c.id!==activeConversationId);const next=conversations.sort((a,b)=>b.updated-a.updated)[0];if(next){activeConversationId=next.id;history=next.messages||[];}else{history=[];createConversation(false);}}
+    if(action==='delete'){if(!confirm('¿Eliminar solamente esta conversación?'))return;deleteRemoteConversation(activeConversationId);conversations=conversations.filter(c=>c.id!==activeConversationId);const next=conversations.sort((a,b)=>b.updated-a.updated)[0];if(next){activeConversationId=next.id;history=next.messages||[];}else{history=[];createConversation(false);}}
     save();render();$('chatMoreMenu').hidden=true;
   });
   window.addEventListener('nexaone:auth', event => {
@@ -360,6 +420,8 @@ function wire() {
     const signed = Boolean(auth);
     const authLabel = $('chatAuth');
     if (authLabel) authLabel.textContent = signed ? (auth.google ? 'Google verificado' : 'Sesión activa') : 'Modo invitado';
+    if (signed) syncRemoteHistory(auth);
+    else remoteSyncReady = false;
     if (signed && !localStorage.getItem(`nexaone-welcome-seen-${auth.uid}`)) {
       localStorage.setItem(`nexaone-welcome-seen-${auth.uid}`, '1');
       maybeWelcome(auth);

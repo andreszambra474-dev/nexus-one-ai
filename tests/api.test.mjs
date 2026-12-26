@@ -107,3 +107,10 @@ test('Gemini no reintenta en otros modelos cuando la clave devuelve 403', async 
     globalThis.fetch = originalFetch;
   }
 });
+
+test('El historial requiere el binding D1 antes de aceptar sincronización', async () => {
+  const response = await worker.fetch(new Request('https://nexaone.test/api/conversations'), env);
+  assert.equal(response.status, 503);
+  const payload = await response.json();
+  assert.equal(payload.code, 'D1_BINDING_MISSING');
+});
