@@ -4,6 +4,14 @@
   "main": "src/index.js",
   "compatibility_date": "2026-12-11",
   "ai": { "binding": "AI" },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "nexaone-chat-history",
+      "database_id": "e332a163-f11d-4a49-8e9d-018b99e131c3",
+      "migrations_dir": "migrations"
+    }
+  ],
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
