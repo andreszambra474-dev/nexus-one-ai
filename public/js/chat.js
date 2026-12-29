@@ -336,7 +336,7 @@ function returnToMainMenu() {
   setHistoryDrawer(false);
   if($('chatMoreMenu'))$('chatMoreMenu').hidden=true;
   closeChat();
-  window.go?.('home');
+  window.go?.('tools');
 }
 function wireHistoryGestures() {
   const panel=$('chatPanel');if(!panel)return;
