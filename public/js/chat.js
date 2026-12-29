@@ -324,6 +324,7 @@ async function maybeWelcome(detail, force = false) {
     welcomeInFlight.delete(detail.uid);
   }
 }
+let chatBackStateActive = false;
 function setHistoryDrawer(open) {
   const drawer=$('chatHistoryDrawer');
   if(!drawer)return;
@@ -349,8 +350,8 @@ function wireHistoryGestures() {
     const touch=event.changedTouches?.[0];
     if(touch){
       const dx=touch.clientX-start.x,dy=touch.clientY-start.y;
-      if(Math.abs(dx)>65&&Math.abs(dy)<85){
-        if(!start.drawerOpen&&start.x<=32&&dx>0)setHistoryDrawer(true);
+      if(Math.abs(dx)>70&&Math.abs(dy)<90){
+        if(!start.drawerOpen&&start.x<=48&&dx>0)setHistoryDrawer(true);
         else if(start.drawerOpen&&dx<0)setHistoryDrawer(false);
       }
     }
@@ -360,21 +361,34 @@ function wireHistoryGestures() {
 }
 function openChat() {
   const panel = $('chatPanel');
-  if (!panel) return;
+  if (!panel || !panel.hidden) return;
   setHistoryDrawer(false);
+  try {
+    window.history.pushState({...window.history.state,nexaChatOpen:true},'',window.location.href);
+    chatBackStateActive=true;
+  } catch {}
   panel.hidden = false;
   document.body.classList.add('chat-open');
   if ($('chatFab')) $('chatFab').setAttribute('aria-expanded', 'true');
   if ($('chatInput')) $('chatInput').focus();
 }
-function closeChat() {
+function closeChat({fromPopstate=false}={}) {
   setHistoryDrawer(false);
   if($('chatMoreMenu'))$('chatMoreMenu').hidden=true;
+  const shouldGoBack=chatBackStateActive&&!fromPopstate&&window.history.state?.nexaChatOpen;
+  chatBackStateActive=false;
   const panel = $('chatPanel');
   if (panel) panel.hidden = true;
   document.body.classList.remove('chat-open');
   if ($('chatFab')) $('chatFab').setAttribute('aria-expanded', 'false');
+  if(shouldGoBack)window.history.back();
 }
+window.addEventListener('popstate',()=>{
+  if(chatBackStateActive||document.body.classList.contains('chat-open')){
+    chatBackStateActive=false;
+    closeChat({fromPopstate:true});
+  }
+});
 function wire() {
   $('chatFab')?.addEventListener('click', () => $('chatPanel').hidden ? openChat() : closeChat());
   $('chatSend')?.addEventListener('click', send);
@@ -443,10 +457,15 @@ function wire() {
   });
   $('chatHistoryToggle')?.addEventListener('click',()=>{setHistoryDrawer($('chatHistoryDrawer').hidden);$('chatMoreMenu').hidden=true;renderHistory();});
   $('chatHistoryBackdrop')?.addEventListener('click',()=>setHistoryDrawer(false));
-  $('chatReturnHome')?.addEventListener('click',returnToMainMenu);
+  $('chatHome')?.addEventListener('click',returnToMainMenu);
   wireHistoryGestures();
   $('chatNew')?.addEventListener('click',()=>{createConversation();$('chatMoreMenu').hidden=true;setHistoryDrawer(false);});
   $('chatMore')?.addEventListener('click',()=>{$('chatMoreMenu').hidden=!$('chatMoreMenu').hidden;setHistoryDrawer(false);});
+  document.addEventListener('pointerdown',event=>{
+    const target=event.target;
+    if(!$('chatMoreMenu').hidden&&!target.closest('#chatMoreMenu')&&!target.closest('#chatMore'))$('chatMoreMenu').hidden=true;
+    if(!$('chatHistoryDrawer').hidden&&!target.closest('#chatHistoryDrawer')&&!target.closest('#chatHistoryToggle'))setHistoryDrawer(false);
+  });
   $('chatMoreMenu')?.addEventListener('click',event=>{
     const action=event.target.closest('[data-chat-action]')?.dataset.chatAction;if(!action)return;
     const current=conversations.find(c=>c.id===activeConversationId);if(!current)return;
